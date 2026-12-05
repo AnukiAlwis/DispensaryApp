@@ -43,7 +43,7 @@ npm install
 npm start
 ```
 
-**Development Server:** http://localhost:3000
+**Development Server:** http://localhost:3005
 
 ### ⚙️ Dispensary (Backend)
 
@@ -128,7 +128,7 @@ The application uses a relational database with the following main entities:
    ```
 
 3. **Access the Application:**
-   - Frontend: http://localhost:3000
+   - Frontend: http://localhost:3005
    - Backend API: http://localhost:8080
    - H2 Console: http://localhost:8080/h2-console
 
@@ -192,6 +192,7 @@ server.port=8080
 ### Frontend Environment Variables
 Create `.env` file in `dispensapro/`:
 ```env
+PORT=3005
 REACT_APP_API_BASE_URL=http://localhost:8080/api
 ```
 
