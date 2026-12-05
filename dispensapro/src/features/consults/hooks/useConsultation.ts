@@ -4,7 +4,11 @@ import { queueService } from "../../Queues/services/QueueService";
 import { visitService } from "../../visits/services/visitService";
 import { prescriptionService } from "../services/prescriptionService";
 import { billingService } from "../services/billingService";
+import { consultationDraftService } from "../services/consultationDraftService";
 import { InitiationCascadeResult, FinalizationCascadeResult } from "../types";
+
+export const FINALIZATION_STEPS = 4;
+export const INITIATION_STEPS = 3;
 
 interface UseConsultationResult {
   isInitiating: boolean;
@@ -15,16 +19,16 @@ interface UseConsultationResult {
     queueId: string,
     patientId: string
   ) => Promise<InitiationCascadeResult | null>;
+  /**
+   * Completes the consultation from the SAVED draft. The caller must flush the draft first
+   * (see useConsultationDraft.flush); notes and discounts are no longer passed from the client.
+   */
   finalizeConsultation: (
     queueId: string,
     visitId: string,
     prescriptionId: string,
-    billId: string,
-    clinicalNotes: string,
-    doctorDiscountPct: number,
-    pharmacyDiscountPct: number
+    billId: string
   ) => Promise<FinalizationCascadeResult | null>;
-  // resumeConsultation disabled: doctor is assumed to remain in the same session after starting a consultation.
   retryInitiation: () => Promise<void>;
   retryFinalization: () => Promise<void>;
 }
@@ -46,9 +50,6 @@ export const useConsultation = (): UseConsultationResult => {
     visitId: string;
     prescriptionId: string;
     billId: string;
-    clinicalNotes: string;
-    doctorDiscountPct: number;
-    pharmacyDiscountPct: number;
   } | null>(null);
 
   const startMutation = useMutation({
@@ -60,14 +61,6 @@ export const useConsultation = (): UseConsultationResult => {
 
   const serveMutation = useMutation({
     mutationFn: (queueId: string) => queueService.serve(queueId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["summary", "today"] });
-    }
-  });
-
-  const updateDiscountsMutation = useMutation({
-    mutationFn: ({ billId, discounts }: { billId: string, discounts: { doctorDiscountPct: number, pharmacyDiscountPct: number } }) => 
-      billingService.updateDiscounts(billId, discounts),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["summary", "today"] });
     }
@@ -128,26 +121,14 @@ export const useConsultation = (): UseConsultationResult => {
     queueId: string,
     visitId: string,
     prescriptionId: string,
-    billId: string,
-    clinicalNotes: string,
-    doctorDiscountPct: number,
-    pharmacyDiscountPct: number
+    billId: string
   ): Promise<FinalizationCascadeResult | null> => {
     setIsFinalizing(true);
     setError(null);
-    setLastFinalizationParams({
-      queueId,
-      visitId,
-      prescriptionId,
-      billId,
-      clinicalNotes,
-      doctorDiscountPct,
-      pharmacyDiscountPct,
-    });
+    setLastFinalizationParams({ queueId, visitId, prescriptionId, billId });
 
     const steps = [
-      "Saving notes",
-      "Saving discounts",
+      "Saving consultation record",
       "Calculating bill",
       "Locking prescription",
       "Completing consultation",
@@ -155,24 +136,19 @@ export const useConsultation = (): UseConsultationResult => {
 
     try {
       setCascadeStep(1);
-      await visitService.createNote(visitId, { note: clinicalNotes || "" });
+      // On a retry the record may already be completed; completing twice is rejected by the server.
+      const draft = await consultationDraftService.get(visitId);
+      if (draft.status !== "COMPLETED") {
+        await consultationDraftService.complete(visitId);
+      }
 
       setCascadeStep(2);
-      await updateDiscountsMutation.mutateAsync({
-        billId,
-        discounts: {
-          doctorDiscountPct,
-          pharmacyDiscountPct,
-        }
-      });
-
-      setCascadeStep(3);
       await billingService.calculate(billId);
 
-      setCascadeStep(4);
+      setCascadeStep(3);
       await prescriptionService.updateStatus(prescriptionId, "ISSUED");
 
-      setCascadeStep(5);
+      setCascadeStep(4);
       await serveMutation.mutateAsync(queueId);
 
       setCascadeStep(0);
@@ -181,47 +157,12 @@ export const useConsultation = (): UseConsultationResult => {
     } catch (err: any) {
       const errorMessage = `Failed at step ${cascadeStep}: ${
         steps[cascadeStep - 1]
-      }. ${err.message || "Unknown error"}`;
+      }. ${err.response?.data?.error || err.message || "Unknown error"}`;
       setError(errorMessage);
       setIsFinalizing(false);
       return null;
     }
   };
-
-  // resumeConsultation disabled: no session recovery needed because the doctor does not navigate away or refresh.
-  // const resumeConsultation = async (
-  //   queueId: string,
-  //   patientId: string
-  // ): Promise<InitiationCascadeResult | null> => {
-  //   setIsInitiating(true);
-  //   setError(null);
-  //
-  //   try {
-  //     const queue = await queueService.getById(queueId);
-  //     const visits = await visitService.getAllByPatientId(patientId);
-  //
-  //     const latestVisit = visits && visits.length > 0 ? visits[0] : null;
-  //     if (!latestVisit) {
-  //       throw new Error("No visit found for patient");
-  //     }
-  //
-  //     const prescription = await prescriptionService.getById(
-  //       latestVisit.id
-  //     );
-  //
-  //     const bill = await billingService.getById(latestVisit.id);
-  //
-  //     setIsInitiating(false);
-  //     return { queue, visits, prescription, bill };
-  //   } catch (err: any) {
-  //     const errorMessage = `Failed to resume consultation: ${
-  //       err.message || "Unknown error"
-  //     }`;
-  //     setError(errorMessage);
-  //     setIsInitiating(false);
-  //     return null;
-  //   }
-  // };
 
   const retryInitiation = async (): Promise<void> => {
     if (lastInitiationParams) {
@@ -238,10 +179,7 @@ export const useConsultation = (): UseConsultationResult => {
         lastFinalizationParams.queueId,
         lastFinalizationParams.visitId,
         lastFinalizationParams.prescriptionId,
-        lastFinalizationParams.billId,
-        lastFinalizationParams.clinicalNotes,
-        lastFinalizationParams.doctorDiscountPct,
-        lastFinalizationParams.pharmacyDiscountPct
+        lastFinalizationParams.billId
       );
     }
   };
@@ -253,7 +191,6 @@ export const useConsultation = (): UseConsultationResult => {
     error,
     initiateConsultation,
     finalizeConsultation,
-    // resumeConsultation disabled: no session recovery needed.
     retryInitiation,
     retryFinalization,
   };

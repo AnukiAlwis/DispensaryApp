@@ -167,6 +167,15 @@ public class GlobalExceptionHandler {
     }
 
 
+    // Draft version conflict: 409 with the current saved draft so the client can reload it
+    @ExceptionHandler(ConsultationVersionConflictException.class)
+    public ResponseEntity<com.anucode.dispensary.dtos.VisitConsultationDto> handleConsultationConflict(
+            ConsultationVersionConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("X-Conflict-Message", ex.getMessage())
+                .body(ex.getCurrentDraft());
+    }
+
     // Generic Fallback
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneral(Exception ex) {

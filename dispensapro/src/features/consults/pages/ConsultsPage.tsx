@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Box, Button, Typography, Backdrop, CircularProgress } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "../../../store";
-import { startSession, setClinicalNotes, setDiscounts, clearSession } from "../../../store/consultationSlice";
+import { startSession, clearSession } from "../../../store/consultationSlice";
 import { getUserIdFromToken } from "../../../utils/auth";
 import { queueService } from "../../Queues/services/QueueService";
 import { patientService } from "../../patients/services/patientService";
@@ -16,7 +17,8 @@ import SectionCard from "../../../components/SectionCard";
 import PageHeader from "../../../components/PageHeader";
 import { Prescription, Bill, PrescriptionItem } from "../types";
 import { Visit } from "../../visits/types";
-import { useConsultation } from "../hooks/useConsultation";
+import { useConsultation, FINALIZATION_STEPS, INITIATION_STEPS } from "../hooks/useConsultation";
+import { useConsultationDraft } from "../hooks/useConsultationDraft";
 import { useBilling } from "../hooks/useBilling";
 import { useHasPermission } from "../../../hooks/usePermissions";
 import IdleQueueCard from "../components/IdleQueueCard";
@@ -26,8 +28,7 @@ import ClinicalNotesSection from "../components/ClinicalNotesSection";
 import PrescriptionBuilder from "../components/PrescriptionBuilder";
 import BillingSection from "../components/BillingSection";
 import CompletionModal from "../components/CompletionModal";
-
-// const SESSION_TIMEOUT_MINUTES = 90; // Disabled: no session recovery under current assumptions.
+import DraftStatusIndicator from "../components/DraftStatusIndicator";
 
 export default function ConsultsPage() {
   const dispatch = useDispatch();
@@ -74,6 +75,9 @@ export default function ConsultsPage() {
     calculate,
   } = useBilling();
 
+  // Server-backed draft (notes, discounts): autosaved and restored from the database.
+  const draft = useConsultationDraft(currentPrescription?.visitId ?? null);
+
   const fetchPatient = useCallback(async (patientId: string) => {
     try {
       const patient = await patientService.getById(patientId);
@@ -118,14 +122,8 @@ export default function ConsultsPage() {
       return;
     }
 
-    const minutesElapsed = (Date.now() - new Date(session.startedAt as string).getTime()) / 60000;
-    if (minutesElapsed > 90) {
-      dispatch(clearSession());
-      await resumeFromBackendQueue();
-      isResumingRef.current = false;
-      return;
-    }
-
+    // No time limit: an IN_PROGRESS consultation stays resumable until completed or cancelled.
+    // Everything (draft, prescription, bill) is loaded from the backend, session only holds ids.
     setIsResuming(true);
     setResumeError(null);
     try {
@@ -209,7 +207,6 @@ export default function ConsultsPage() {
         visitId: latestVisit.id,
         prescriptionId: prescription.id,
         billId: bill.id,
-        startedAt: inProgressQueue.inProgressAt ?? new Date().toISOString(),
       }));
     } catch (err: any) {
       console.error("Resume from backend queue failed:", err);
@@ -249,18 +246,9 @@ export default function ConsultsPage() {
         visitId: result.prescription.visitId,
         prescriptionId: result.prescription.id,
         billId: result.bill.id,
-        startedAt: new Date().toISOString(),
       }));
     }
   };
-
-  // Resume handler disabled: no session recovery needed when the doctor stays in the same session.
-  // const handleResumeConsultation = async (queue: Queue) => {
-  //   const result = await resumeConsultation(queue.id, queue.patientId);
-  //   if (result) {
-  //     await loadConsultationData(result.queue, result.visits, result.prescription, result.bill);
-  //   }
-  // };
 
   const handleItemAdded = (item: PrescriptionItem) => {
     setPrescriptionItems((prev) => [...prev, item]);
@@ -279,9 +267,16 @@ export default function ConsultsPage() {
   const handleComplete = async () => {
     if (!currentQueue || !currentPrescription || !currentBill) return;
 
-    if (!session.clinicalNotes.trim()) {
+    if (!draft.values.clinicalNotes.trim()) {
       setClinicalNotesError("Clinical notes are required before completing the consultation.");
       document.getElementById("clinical-notes")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    // Completion reads the SAVED draft, so save any pending edits first and stop if that fails.
+    const saved = await draft.flush();
+    if (!saved) {
+      setClinicalNotesError("Your latest changes could not be saved. Retry saving before completing.");
       return;
     }
 
@@ -289,10 +284,7 @@ export default function ConsultsPage() {
       currentQueue.id,
       currentPrescription.visitId,
       currentPrescription.id,
-      currentBill.id,
-      session.clinicalNotes,
-      session.doctorDiscountPct,
-      session.pharmacyDiscountPct
+      currentBill.id
     );
 
     if (result?.success) {
@@ -346,6 +338,18 @@ export default function ConsultsPage() {
 
       {status === "active" && currentQueue && currentPatient && (
         <>
+          <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 2, minHeight: 28, mb: 1 }}>
+            {draft.notice && (
+              <Typography variant="body2" color="warning.main" onClick={draft.clearNotice} sx={{ cursor: "pointer" }}>
+                {draft.notice}
+              </Typography>
+            )}
+            <DraftStatusIndicator
+              status={draft.status}
+              lastSavedAt={draft.lastSavedAt}
+              onRetry={() => void draft.flush()}
+            />
+          </Box>
           <ActivePatientHeader
             queue={currentQueue}
             patient={currentPatient}
@@ -359,9 +363,9 @@ export default function ConsultsPage() {
           <SectionCard title="Clinical Notes">
             <ClinicalNotesSection
               id="clinical-notes"
-              value={session.clinicalNotes}
+              value={draft.values.clinicalNotes}
               onChange={(value) => {
-                dispatch(setClinicalNotes(value));
+                draft.setField("clinicalNotes", value);
                 if (value.trim()) setClinicalNotesError(null);
               }}
               disabled={isCascadeRunning}
@@ -389,22 +393,39 @@ export default function ConsultsPage() {
                 hasPrescriptionItems={prescriptionItems.length > 0}
                 disabled={isCascadeRunning}
                 onCalculate={handleCalculate}
-                doctorDiscountPct={session.doctorDiscountPct}
-                pharmacyDiscountPct={session.pharmacyDiscountPct}
-                onDiscountsChange={canAddDiscounts ? (d, p) => dispatch(setDiscounts({ doctorDiscountPct: d, pharmacyDiscountPct: p })) : undefined}
+                doctorDiscountPct={draft.values.doctorDiscountPct}
+                pharmacyDiscountPct={draft.values.pharmacyDiscountPct}
+                onDiscountsChange={
+                  canAddDiscounts
+                    ? (d, p) => {
+                        draft.setField("doctorDiscountPct", d);
+                        draft.setField("pharmacyDiscountPct", p);
+                      }
+                    : undefined
+                }
                 canEditDiscounts={canAddDiscounts}
               />
             </SectionCard>
           )}
 
-          <Box sx={{ textAlign: "center", mt: 3 }}>
+          <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 2, flexWrap: "wrap", mt: 3 }}>
+            <Button
+              variant="outlined"
+              size="large"
+              startIcon={<SaveOutlinedIcon />}
+              onClick={() => void draft.flush()}
+              disabled={isCascadeRunning || !draft.loaded}
+              sx={{ px: 3, py: 1.5, textTransform: "none", fontWeight: 600 }}
+            >
+              Save draft
+            </Button>
             <Button
               variant="contained"
               size="large"
               color="success"
               startIcon={<SendIcon />}
               onClick={handleComplete}
-              disabled={isCascadeRunning || !currentPrescription || !currentBill}
+              disabled={isCascadeRunning || !currentPrescription || !currentBill || !draft.loaded || draft.status === "saving" || draft.status === "error"}
               sx={{
                 px: 4,
                 py: 1.5,
@@ -424,6 +445,11 @@ export default function ConsultsPage() {
               Complete Consultation & Send Prescription
             </Button>
           </Box>
+          {draft.status === "error" && (
+            <Typography variant="body2" color="error" sx={{ textAlign: "center", mt: 1 }}>
+              The last save failed. Use Save draft or the retry link to save before completing.
+            </Typography>
+          )}
         </>
       )}
 
@@ -444,7 +470,7 @@ export default function ConsultsPage() {
           </Typography>
           {cascadeStep > 0 && !isResuming && (
             <Typography variant="body1" sx={{ mt: 1 }}>
-              Step {cascadeStep} of {isInitiating ? 3 : 5}
+              Step {cascadeStep} of {isInitiating ? INITIATION_STEPS : FINALIZATION_STEPS}
             </Typography>
           )}
           {error && (

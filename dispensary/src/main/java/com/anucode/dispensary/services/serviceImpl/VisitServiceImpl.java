@@ -9,6 +9,7 @@ import com.anucode.dispensary.exception.TenantMismatchException;
 import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.exception.VisitNotFoundException;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.services.VisitConsultationService;
 import com.anucode.dispensary.services.VisitService;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
@@ -30,13 +31,16 @@ public class VisitServiceImpl implements VisitService {
     private final UserRepository userRepository;
     private final VisitNoteRepository visitNoteRepository;
     private final ModelMapper modelMapper;
+    private final VisitConsultationService visitConsultationService;
 
     public VisitServiceImpl(VisitRepository visitRepository,
                             TenantRepository tenantRepository,
                             PatientRepository patientRepository,
                             UserRepository userRepository,
                             VisitNoteRepository visitNoteRepository,
-                            ModelMapper modelMapper) {
+                            ModelMapper modelMapper,
+                            VisitConsultationService visitConsultationService) {
+        this.visitConsultationService = visitConsultationService;
         this.visitRepository = visitRepository;
         this.tenantRepository = tenantRepository;
         this.patientRepository = patientRepository;
@@ -103,6 +107,11 @@ public class VisitServiceImpl implements VisitService {
         visit.setStatus(Visit.Status.valueOf(status));
         visit.setUpdatedAt(LocalDateTime.now());
         visitRepository.save(visit);
+
+        // A cancelled visit abandons its consultation draft (kept read-only for audit, purged later)
+        if (visit.getStatus() == Visit.Status.CANCELLED) {
+            visitConsultationService.markAbandoned(visit.getId());
+        }
 
         return modelMapper.map(visit, VisitResponseDto.class);
     }

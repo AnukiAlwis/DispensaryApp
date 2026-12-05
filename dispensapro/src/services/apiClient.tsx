@@ -7,6 +7,16 @@ import { store } from "../store";
 import { clearCredentials, setCredentials } from "../store/authSlice";
 import { clearUserDetails, setUserDetails } from "../store/userSlice";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /**
+     * Skip the global error snackbar for this request. A config flag (not a header) so it is never
+     * sent to the server and needs no CORS allowance.
+     */
+    suppressSnackbar?: boolean;
+  }
+}
+
 const apiClient = axios.create({
   //baseURL: import.meta.env.VITE_API_URL, // set in .env
   baseURL: "http://localhost:8080",
@@ -94,7 +104,7 @@ apiClient.interceptors.response.use(
     }
 
     // Default behavior: show snackbar unless disabled
-    if (error.config?.headers?.["x-suppress-snackbar"] !== true) {
+    if (error.config?.headers?.["x-suppress-snackbar"] !== true && !error.config?.suppressSnackbar) {
       const message =
         error.response?.data?.error ||
         error.response?.data?.message ||

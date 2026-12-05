@@ -122,3 +122,34 @@ export interface FinalizationCascadeResult {
   success: boolean;
   queueId: string;
 }
+
+export type ConsultationDraftStatus = "ACTIVE" | "COMPLETED" | "ABANDONED";
+
+export interface ConsultationDraft {
+  visitId: string;
+  /** Interim single notes box; replaced by the structured fields in consultation-clinical-tabs. */
+  clinicalNotes: string | null;
+  presentingComplaint: string | null;
+  examinationFindings: string | null;
+  workingDiagnosis: string | null;
+  adviceToPatient: string | null;
+  doctorDiscountPct: number | null;
+  pharmacyDiscountPct: number | null;
+  status: ConsultationDraftStatus;
+  version: number;
+  updatedAt: string | null;
+}
+
+export type ConsultationDraftField =
+  | "clinicalNotes"
+  | "presentingComplaint"
+  | "examinationFindings"
+  | "workingDiagnosis"
+  | "adviceToPatient"
+  | "doctorDiscountPct"
+  | "pharmacyDiscountPct";
+
+/** Partial update payload: only changed fields, plus the last known version. */
+export type ConsultationDraftUpdate = Partial<
+  Pick<ConsultationDraft, ConsultationDraftField>
+> & { version: number };
