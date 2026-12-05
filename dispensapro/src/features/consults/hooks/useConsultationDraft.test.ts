@@ -38,9 +38,9 @@ const settle = async () => {
 
 const setup = async (initial: ConsultationDraft = draft()) => {
   svc.get.mockResolvedValue(initial);
-  const hook = renderHook(() => useConsultationDraft("v1"));
+  const view = renderHook(() => useConsultationDraft("v1"));
   await settle();
-  return hook;
+  return view;
 };
 
 beforeEach(() => {

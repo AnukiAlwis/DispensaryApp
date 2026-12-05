@@ -1,4 +1,5 @@
-import { Typography, Box, Avatar } from "@mui/material";
+import { Typography, Box, Avatar, Button } from "@mui/material";
+import PrintOutlinedIcon from "@mui/icons-material/PrintOutlined";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DialogModal from "../../../components/DialogModal";
 
@@ -7,6 +8,8 @@ interface CompletionModalProps {
   queueNumber: number;
   patientName?: string;
   onClose: () => void;
+  /** Prints the consultation from the saved record. */
+  onPrint?: () => void;
 }
 
 export default function CompletionModal({
@@ -14,6 +17,7 @@ export default function CompletionModal({
   queueNumber,
   patientName,
   onClose,
+  onPrint,
 }: CompletionModalProps) {
   return (
     <DialogModal
@@ -54,6 +58,17 @@ export default function CompletionModal({
           ✓ Prescription generated
           ✓ Sent to pharmacy
         </Typography>
+
+        {onPrint && (
+          <Button
+            variant="outlined"
+            startIcon={<PrintOutlinedIcon />}
+            onClick={onPrint}
+            sx={{ mt: 2, textTransform: "none" }}
+          >
+            Print
+          </Button>
+        )}
       </Box>
     </DialogModal>
   );

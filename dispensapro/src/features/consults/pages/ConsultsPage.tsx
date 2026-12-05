@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Box, Button, Typography, Backdrop, CircularProgress } from "@mui/material";
-import SendIcon from "@mui/icons-material/Send";
-import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import MedicalInformationOutlinedIcon from "@mui/icons-material/MedicalInformationOutlined";
+import BiotechOutlinedIcon from "@mui/icons-material/BiotechOutlined";
+import HealingOutlinedIcon from "@mui/icons-material/HealingOutlined";
+import MedicationOutlinedIcon from "@mui/icons-material/MedicationOutlined";
+import LocalPharmacyOutlinedIcon from "@mui/icons-material/LocalPharmacyOutlined";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "../../../store";
 import { startSession, clearSession } from "../../../store/consultationSlice";
@@ -29,6 +32,31 @@ import PrescriptionBuilder from "../components/PrescriptionBuilder";
 import BillingSection from "../components/BillingSection";
 import CompletionModal from "../components/CompletionModal";
 import DraftStatusIndicator from "../components/DraftStatusIndicator";
+import ConsultationWorkspace from "../components/ConsultationWorkspace/ConsultationWorkspace";
+import ConsultationTabs, { ConsultationTabDef } from "../components/ConsultationWorkspace/ConsultationTabs";
+import TabPanelFooter from "../components/ConsultationWorkspace/TabPanelFooter";
+import ActionBar from "../components/ConsultationWorkspace/ActionBar";
+import PrintableConsultation from "../components/ConsultationWorkspace/PrintableConsultation";
+import { usePrintJob } from "../hooks/usePrintJob";
+import { getCompleteBlockReason } from "../utils/canComplete";
+import { buildConsultationPrintData } from "../utils/buildPrintData";
+import { consultationDraftService } from "../services/consultationDraftService";
+import { tenantService } from "../../../services/tenantService";
+import { showSnackbar } from "../../../utils/showSnackbar";
+
+/** Tab content for sections that arrive with later changes (consultation-clinical-tabs). */
+function TabPlaceholder({ title }: { title: string }) {
+  return (
+    <Box sx={{ py: 4, textAlign: "center" }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+        {title}
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        This section will be available in an upcoming update.
+      </Typography>
+    </Box>
+  );
+}
 
 export default function ConsultsPage() {
   const dispatch = useDispatch();
@@ -55,6 +83,10 @@ export default function ConsultsPage() {
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState(0);
+  const [billCalculated, setBillCalculated] = useState(false);
+  const [billStale, setBillStale] = useState(false);
+  const [clinicName, setClinicName] = useState<string | null>(null);
 
   const isResumingRef = useRef(false);
   const lastFetchedIdRef = useRef<string | null>(null);
@@ -250,13 +282,26 @@ export default function ConsultsPage() {
     }
   };
 
+  // A prescription change invalidates a calculated bill: the billing panel resets (via its key)
+  // and, if it had been calculated, the bill is flagged stale until it is recalculated.
+  const invalidateBill = () => {
+    setBillingResetKey((prev) => prev + 1);
+    setBillStale((stale) => stale || billCalculated);
+    setBillCalculated(false);
+  };
+
+  const handleCalculatedChange = (calculated: boolean) => {
+    setBillCalculated(calculated);
+    if (calculated) setBillStale(false);
+  };
+
   const handleItemAdded = (item: PrescriptionItem) => {
     setPrescriptionItems((prev) => [...prev, item]);
-    setBillingResetKey((prev) => prev + 1);
+    invalidateBill();
   };
 
   const handlePrescriptionChanged = () => {
-    setBillingResetKey((prev) => prev + 1);
+    invalidateBill();
   };
 
   const handleCalculate = async () => {
@@ -269,7 +314,12 @@ export default function ConsultsPage() {
 
     if (!draft.values.clinicalNotes.trim()) {
       setClinicalNotesError("Clinical notes are required before completing the consultation.");
-      document.getElementById("clinical-notes")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // The notes live on the first tab: open it, then bring the box into view.
+      setActiveTab(0);
+      setTimeout(
+        () => document.getElementById("clinical-notes")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+        50
+      );
       return;
     }
 
@@ -305,40 +355,149 @@ export default function ConsultsPage() {
     setClinicalNotesError(null);
     setPrescriptionItems([]);
     setBillingResetKey((prev) => prev + 1);
-  };
-
-  const getLastVisitDate = () => {
-    if (visitHistory.length > 1) {
-      const previousVisit = visitHistory[1];
-      return previousVisit.visitTime || previousVisit.createdAt;
-    }
-    return null;
+    setBillCalculated(false);
+    setBillStale(false);
+    setActiveTab(0);
   };
 
   const isCascadeRunning = isInitiating || isFinalizing;
+
+  // ---- printing ----
+  const { printData, print } = usePrintJob();
+
+  // The booking time is what the doctor sees in the patient header. The visit's own visitTime is
+  // stored with a different timezone offset by the existing visit creation, so it is only a fallback.
+  const currentVisitTime = () =>
+    currentQueue?.createdAt ?? visitHistory.find((v) => v.id === currentPrescription?.visitId)?.visitTime ?? null;
+
+  // The clinic name for the printout header. Quiet: printing works without it.
+  useEffect(() => {
+    if (status !== "active" || clinicName) return;
+    tenantService
+      .getCurrent()
+      .then((t) => setClinicName(t.name))
+      .catch(() => undefined);
+  }, [status, clinicName]);
+
+  /** Print the consultation as it is now. Pending edits are saved first so the printout matches. */
+  const handlePrint = async () => {
+    if (!currentPatient || !currentPrescription) return;
+    const saved = await draft.flush();
+    if (!saved) {
+      showSnackbar("Your latest changes could not be saved, so the printout was not created. Retry saving first.", {
+        severity: "error",
+      });
+      return;
+    }
+    print(
+      buildConsultationPrintData({
+        clinicName,
+        patient: currentPatient,
+        visitTime: currentVisitTime(),
+        draft: draft.values,
+        prescriptionItems,
+      })
+    );
+  };
+
+  /** Print from the completion modal: built from the SAVED record, not from the form state. */
+  const handlePrintSaved = async () => {
+    if (!currentPatient || !currentPrescription) return;
+    try {
+      const [saved, items] = await Promise.all([
+        consultationDraftService.get(currentPrescription.visitId),
+        prescriptionService.getItems(currentPrescription.id),
+      ]);
+      print(
+        buildConsultationPrintData({
+          clinicName,
+          patient: currentPatient,
+          visitTime: currentVisitTime(),
+          draft: saved,
+          prescriptionItems: items,
+        })
+      );
+    } catch {
+      showSnackbar("Could not load the saved consultation to print.", { severity: "error" });
+    }
+  };
+
+  const completeBlockReason = getCompleteBlockReason({
+    loaded: draft.loaded && !!currentPrescription && !!currentBill,
+    running: isCascadeRunning,
+    saveStatus: draft.status,
+    billCalculated,
+    billStale,
+    hasPrescriptionItems: prescriptionItems.length > 0,
+  });
+
+  const consultationTabs: ConsultationTabDef[] = [
+    {
+      id: "diagnosis",
+      label: "Preliminary Diagnosis",
+      icon: <MedicalInformationOutlinedIcon />,
+      content: (
+        <ClinicalNotesSection
+          id="clinical-notes"
+          value={draft.values.clinicalNotes}
+          onChange={(value) => {
+            draft.setField("clinicalNotes", value);
+            if (value.trim()) setClinicalNotesError(null);
+          }}
+          disabled={isCascadeRunning}
+          error={clinicalNotesError || undefined}
+        />
+      ),
+    },
+    {
+      id: "investigations",
+      label: "Investigations",
+      icon: <BiotechOutlinedIcon />,
+      content: <TabPlaceholder title="Investigations" />,
+    },
+    {
+      id: "treatments",
+      label: "Treatments",
+      icon: <HealingOutlinedIcon />,
+      content: <TabPlaceholder title="Treatments" />,
+    },
+    {
+      id: "prescription",
+      label: "Prescription",
+      icon: <MedicationOutlinedIcon />,
+      content: currentPrescription ? (
+        <PrescriptionBuilder
+          prescriptionId={currentPrescription.id}
+          committedItems={prescriptionItems}
+          disabled={isCascadeRunning}
+          onItemAdded={handleItemAdded}
+          onPrescriptionChanged={handlePrescriptionChanged}
+        />
+      ) : null,
+    },
+    {
+      id: "outside",
+      label: "Outside Prescription",
+      icon: <LocalPharmacyOutlinedIcon />,
+      content: <TabPlaceholder title="Outside Prescription" />,
+    },
+  ];
+
+  /** Switching tabs saves pending edits first, so nothing typed is ever lost. */
+  const changeTab = (index: number) => {
+    if (index === activeTab) return;
+    void draft.flush();
+    setActiveTab(index);
+  };
 
   return (
     <Box sx={{ p: 2 }}>
       <PageHeader
         title="Doctor Consultation Workspace"
-        subtitle="Review the patient queue, manage prescriptions, and complete consultations."
-      />
-
-      {status === "idle" && (
-        <IdleQueueCard
-          doctorId={doctorId}
-          queues={queues}
-          loading={isQueueLoading}
-          error={queueError}
-          onRefresh={fetchQueues}
-          onStartConsultation={canCreateConsult ? handleStartConsultation : undefined}
-          // onResumeConsultation={handleResumeConsultation} // Disabled: no resume flow.
-        />
-      )}
-
-      {status === "active" && currentQueue && currentPatient && (
-        <>
-          <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 2, minHeight: 28, mb: 1 }}>
+        subtitle="Review the patient, record this consultation, and complete it."
+      >
+        {status === "active" && (
+          <>
             {draft.notice && (
               <Typography variant="body2" color="warning.main" onClick={draft.clearNotice} sx={{ cursor: "pointer" }}>
                 {draft.notice}
@@ -349,108 +508,89 @@ export default function ConsultsPage() {
               lastSavedAt={draft.lastSavedAt}
               onRetry={() => void draft.flush()}
             />
-          </Box>
-          <ActivePatientHeader
-            queue={currentQueue}
-            patient={currentPatient}
-            bookingDateTime={currentQueue.createdAt}
-          />
+          </>
+        )}
+      </PageHeader>
 
-          <SectionCard title="Past Visits" noPadding>
-            <PastVisitsAccordion visits={visitHistory} />
-          </SectionCard>
+      {status === "idle" && (
+        <IdleQueueCard
+          doctorId={doctorId}
+          queues={queues}
+          loading={isQueueLoading}
+          error={queueError}
+          onRefresh={fetchQueues}
+          onStartConsultation={canCreateConsult ? handleStartConsultation : undefined}
+        />
+      )}
 
-          <SectionCard title="Clinical Notes">
-            <ClinicalNotesSection
-              id="clinical-notes"
-              value={draft.values.clinicalNotes}
-              onChange={(value) => {
-                draft.setField("clinicalNotes", value);
-                if (value.trim()) setClinicalNotesError(null);
-              }}
-              disabled={isCascadeRunning}
-              error={clinicalNotesError || undefined}
-            />
-          </SectionCard>
-
-          {currentPrescription && (
-            <SectionCard title="Prescription Builder">
-              <PrescriptionBuilder
-                prescriptionId={currentPrescription.id}
-                committedItems={prescriptionItems}
-                disabled={isCascadeRunning}
-                onItemAdded={handleItemAdded}
-                onPrescriptionChanged={handlePrescriptionChanged}
+      {status === "active" && currentQueue && currentPatient && (
+        <ConsultationWorkspace
+          left={
+            <>
+              <ActivePatientHeader
+                queue={currentQueue}
+                patient={currentPatient}
+                bookingDateTime={currentQueue.createdAt}
               />
-            </SectionCard>
-          )}
 
-          {currentBill && (
-            <SectionCard title="Billing & Discounts">
-              <BillingSection
-                key={billingResetKey}
-                billId={currentBill.id}
-                hasPrescriptionItems={prescriptionItems.length > 0}
-                disabled={isCascadeRunning}
-                onCalculate={handleCalculate}
-                doctorDiscountPct={draft.values.doctorDiscountPct}
-                pharmacyDiscountPct={draft.values.pharmacyDiscountPct}
-                onDiscountsChange={
-                  canAddDiscounts
-                    ? (d, p) => {
-                        draft.setField("doctorDiscountPct", d);
-                        draft.setField("pharmacyDiscountPct", p);
-                      }
-                    : undefined
-                }
-                canEditDiscounts={canAddDiscounts}
+              <Box sx={{ mb: 3 }}>
+                <Typography variant="h6" sx={{ mb: 1.5, fontWeight: 600 }}>
+                  Current Consultation
+                </Typography>
+                <ConsultationTabs
+                  tabs={consultationTabs}
+                  activeIndex={activeTab}
+                  onChange={changeTab}
+                  footer={
+                    <TabPanelFooter
+                      step={activeTab + 1}
+                      total={consultationTabs.length}
+                      onPrevious={() => changeTab(Math.max(0, activeTab - 1))}
+                      onNext={() => changeTab(Math.min(consultationTabs.length - 1, activeTab + 1))}
+                    />
+                  }
+                />
+              </Box>
+
+              {currentBill && (
+                <SectionCard title="Billing & Discounts">
+                  <BillingSection
+                    key={billingResetKey}
+                    billId={currentBill.id}
+                    hasPrescriptionItems={prescriptionItems.length > 0}
+                    disabled={isCascadeRunning}
+                    onCalculate={handleCalculate}
+                    onCalculatedChange={handleCalculatedChange}
+                    doctorDiscountPct={draft.values.doctorDiscountPct}
+                    pharmacyDiscountPct={draft.values.pharmacyDiscountPct}
+                    onDiscountsChange={
+                      canAddDiscounts
+                        ? (d, p) => {
+                            draft.setField("doctorDiscountPct", d);
+                            draft.setField("pharmacyDiscountPct", p);
+                          }
+                        : undefined
+                    }
+                    canEditDiscounts={canAddDiscounts}
+                  />
+                </SectionCard>
+              )}
+
+              <ActionBar
+                onPrint={() => void handlePrint()}
+                onSaveDraft={() => void draft.flush()}
+                onComplete={handleComplete}
+                completeBlockReason={completeBlockReason}
+                disabled={isCascadeRunning || !draft.loaded}
               />
+            </>
+          }
+          right={
+            <SectionCard title="Past Visits" noPadding>
+              <PastVisitsAccordion visits={visitHistory} />
             </SectionCard>
-          )}
-
-          <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 2, flexWrap: "wrap", mt: 3 }}>
-            <Button
-              variant="outlined"
-              size="large"
-              startIcon={<SaveOutlinedIcon />}
-              onClick={() => void draft.flush()}
-              disabled={isCascadeRunning || !draft.loaded}
-              sx={{ px: 3, py: 1.5, textTransform: "none", fontWeight: 600 }}
-            >
-              Save draft
-            </Button>
-            <Button
-              variant="contained"
-              size="large"
-              color="success"
-              startIcon={<SendIcon />}
-              onClick={handleComplete}
-              disabled={isCascadeRunning || !currentPrescription || !currentBill || !draft.loaded || draft.status === "saving" || draft.status === "error"}
-              sx={{
-                px: 4,
-                py: 1.5,
-                fontSize: "1rem",
-                fontWeight: 600,
-                textTransform: "none",
-                boxShadow: 2,
-                "&:hover": {
-                  boxShadow: 4,
-                  transform: "translateY(-1px)",
-                },
-                "&:disabled": {
-                  boxShadow: 0,
-                },
-              }}
-            >
-              Complete Consultation & Send Prescription
-            </Button>
-          </Box>
-          {draft.status === "error" && (
-            <Typography variant="body2" color="error" sx={{ textAlign: "center", mt: 1 }}>
-              The last save failed. Use Save draft or the retry link to save before completing.
-            </Typography>
-          )}
-        </>
+          }
+        />
       )}
 
       {showCompletionModal && currentQueue && currentPatient && (
@@ -459,8 +599,11 @@ export default function ConsultsPage() {
           queueNumber={currentQueue.queueNumber}
           patientName={`${currentPatient.firstName} ${currentPatient.lastName}`}
           onClose={handleCloseCompletion}
+          onPrint={() => void handlePrintSaved()}
         />
       )}
+
+      {printData && <PrintableConsultation data={printData} />}
 
       <Backdrop open={isCascadeRunning || isResuming || !!error} sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
         <Box sx={{ textAlign: "center", color: "white", maxWidth: 500, px: 3 }}>

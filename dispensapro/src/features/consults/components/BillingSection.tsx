@@ -21,6 +21,8 @@ interface BillingSectionProps {
   pharmacyDiscountPct: number;
   onDiscountsChange?: (doctorPct: number, pharmacyPct: number) => void;
   canEditDiscounts?: boolean;
+  /** Reports whether the bill is currently calculated (false again after Recalculate). */
+  onCalculatedChange?: (calculated: boolean) => void;
 }
 
 export default function BillingSection({
@@ -31,6 +33,7 @@ export default function BillingSection({
   pharmacyDiscountPct,
   onDiscountsChange,
   canEditDiscounts = true,
+  onCalculatedChange,
 }: BillingSectionProps) {
   const [calculated, setCalculated] = useState(false);
   const [doctorFee, setDoctorFee] = useState(0);
@@ -55,6 +58,7 @@ export default function BillingSection({
       setMedicineTotal(result.medicineTotal);
       setTotalAmount(result.grandTotal);
       setCalculated(true);
+      onCalculatedChange?.(true);
     }
   };
 
@@ -74,6 +78,7 @@ export default function BillingSection({
 
   const reset = () => {
     setCalculated(false);
+    onCalculatedChange?.(false);
     setDoctorFee(0);
     setMedicineTotal(0);
     onDiscountsChange && onDiscountsChange(0, 0);

@@ -53,6 +53,18 @@ public class TenantServiceImpl implements TenantService {
     }
 
     @Override
+    public TenantResponseDto getTenantById(UUID tenantId) {
+        Tenant t = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new com.anucode.dispensary.exception.NotFoundException("Tenant not found"));
+        return TenantResponseDto.builder()
+                .id(t.getId())
+                .name(t.getName())
+                .code(t.getCode())
+                .createdAt(t.getCreatedAt())
+                .build();
+    }
+
+    @Override
     public Optional<Tenant> findByCode(String code) {
         return tenantRepository.findByCode(code);
     }
