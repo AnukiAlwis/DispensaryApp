@@ -2,10 +2,12 @@ package com.anucode.dispensary.controllers;
 
 import com.anucode.dispensary.config.TenantContext;
 import com.anucode.dispensary.dtos.*;
+import com.anucode.dispensary.security.Permissions;
 import com.anucode.dispensary.services.BillService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -49,6 +51,7 @@ public class BillController {
     }
 
     @PutMapping("/{id}/discounts")
+    @PreAuthorize("hasAuthority('" + Permissions.DISCOUNTS_ADD + "')")
     public ResponseEntity<BillResponseDto> updateDiscounts(@PathVariable UUID id,
                                                            @Valid @RequestBody BillDiscountUpdateDto request) {
         UUID tenantId = UUID.fromString(TenantContext.getTenantId());

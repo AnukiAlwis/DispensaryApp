@@ -23,6 +23,9 @@ public class VisitConsultationUpdateDto {
     @Min(0) @Max(100)
     private Integer pharmacyDiscountPct;
 
+    @Min(0) @Max(100)
+    private Integer treatmentDiscountPct;
+
     @NotNull
     private Long version;
 }

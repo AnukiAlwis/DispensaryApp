@@ -16,6 +16,7 @@ import PrescriptionItemRow from "./PrescriptionItemRow";
 import { Medicine } from "../../pharmacy/types";
 import { PrescriptionItem, PrescriptionItemRequestDto } from "../types";
 import { prescriptionService } from "../services/prescriptionService";
+import { formatLkr, itemAmount, medicineTotal } from "../utils/billing";
 
 interface PrescriptionBuilderProps {
   prescriptionId: string;
@@ -81,6 +82,11 @@ export default function PrescriptionBuilder({
           {committedItems.map((item) => (
             <CommittedItemRow key={item.id} item={item} />
           ))}
+          <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }} aria-live="polite">
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              Medicine total {formatLkr(medicineTotal(committedItems))}
+            </Typography>
+          </Box>
         </>
       )}
     </Box>
@@ -161,8 +167,17 @@ function CommittedItemRow({ item }: { item: PrescriptionItem }) {
             disabled
           />
         </Grid>
-        <Grid size={{ xs: 12, sm: 3 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Grid size={{ xs: 12, sm: 2 }}>
+          <TextField
+            fullWidth
+            label="Amount"
+            value={formatLkr(itemAmount(item))}
+            InputProps={{ readOnly: true }}
+            disabled
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
             <Tooltip title="Coming Soon - Edit functionality pending backend API">
               <span>
                 <IconButton disabled size="small">

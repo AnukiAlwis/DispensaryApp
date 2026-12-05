@@ -56,6 +56,19 @@ public class Bill {
     @Column(name = "medicine_total_final")
     private BigDecimal medicineTotalFinal;
 
+    @Column(name = "treatment_total")
+    private BigDecimal treatmentTotal;
+
+    @Column(name = "treatment_discount_pct")
+    private Integer treatmentDiscountPct;
+
+    @Column(name = "treatment_total_final")
+    private BigDecimal treatmentTotalFinal;
+
+    /** When the doctor last calculated the bill. Null = never calculated. */
+    @Column(name = "calculated_at")
+    private LocalDateTime calculatedAt;
+
     @Column(name = "grand_total")
     private BigDecimal grandTotal;
 

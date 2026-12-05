@@ -57,6 +57,9 @@ public class VisitConsultation {
     @Column(name = "pharmacy_discount_pct")
     private Integer pharmacyDiscountPct;
 
+    @Column(name = "treatment_discount_pct")
+    private Integer treatmentDiscountPct;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private Status status;

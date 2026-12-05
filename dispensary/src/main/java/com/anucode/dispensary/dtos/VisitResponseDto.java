@@ -24,4 +24,7 @@ public class VisitResponseDto {
     private UUID createdById;
 
     private List<VisitNoteResponseDto> notes;
+
+    /** Clinical content (diagnosis, investigations, treatments without fees, outside drugs). */
+    private VisitClinicalDetailDto clinicalDetail;
 }

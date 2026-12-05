@@ -18,18 +18,20 @@ import { Queue } from "../../Queues/types";
 import { Patient } from "../../patients/types";
 import SectionCard from "../../../components/SectionCard";
 import PageHeader from "../../../components/PageHeader";
-import { Prescription, Bill, PrescriptionItem } from "../types";
+import { DraftLists, InvestigationItem, OutsidePrescriptionItem, Prescription, Bill, PrescriptionItem, TreatmentItem } from "../types";
 import { Visit } from "../../visits/types";
 import { useConsultation, FINALIZATION_STEPS, INITIATION_STEPS } from "../hooks/useConsultation";
 import { useConsultationDraft } from "../hooks/useConsultationDraft";
-import { useBilling } from "../hooks/useBilling";
 import { useHasPermission } from "../../../hooks/usePermissions";
 import IdleQueueCard from "../components/IdleQueueCard";
 import ActivePatientHeader from "../components/ActivePatientHeader";
 import PastVisitsAccordion from "../components/PastVisitsAccordion";
-import ClinicalNotesSection from "../components/ClinicalNotesSection";
 import PrescriptionBuilder from "../components/PrescriptionBuilder";
 import BillingSection from "../components/BillingSection";
+import DiagnosisTab from "../components/ClinicalTabs/DiagnosisTab";
+import InvestigationsTab from "../components/ClinicalTabs/InvestigationsTab";
+import TreatmentsTab from "../components/ClinicalTabs/TreatmentsTab";
+import OutsidePrescriptionTab from "../components/ClinicalTabs/OutsidePrescriptionTab";
 import CompletionModal from "../components/CompletionModal";
 import DraftStatusIndicator from "../components/DraftStatusIndicator";
 import ConsultationWorkspace from "../components/ConsultationWorkspace/ConsultationWorkspace";
@@ -41,22 +43,10 @@ import { usePrintJob } from "../hooks/usePrintJob";
 import { getCompleteBlockReason } from "../utils/canComplete";
 import { buildConsultationPrintData } from "../utils/buildPrintData";
 import { consultationDraftService } from "../services/consultationDraftService";
+import { consultationSectionService } from "../services/consultationSectionService";
+import { DiscountPanel, medicineTotal as sumMedicineTotal, treatmentCharges as sumTreatmentCharges } from "../utils/billing";
 import { tenantService } from "../../../services/tenantService";
 import { showSnackbar } from "../../../utils/showSnackbar";
-
-/** Tab content for sections that arrive with later changes (consultation-clinical-tabs). */
-function TabPlaceholder({ title }: { title: string }) {
-  return (
-    <Box sx={{ py: 4, textAlign: "center" }}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-        {title}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        This section will be available in an upcoming update.
-      </Typography>
-    </Box>
-  );
-}
 
 export default function ConsultsPage() {
   const dispatch = useDispatch();
@@ -77,15 +67,12 @@ export default function ConsultsPage() {
   const [visitHistory, setVisitHistory] = useState<Visit[]>([]);
   const [currentPrescription, setCurrentPrescription] = useState<Prescription | null>(null);
   const [currentBill, setCurrentBill] = useState<Bill | null>(null);
-  const [clinicalNotesError, setClinicalNotesError] = useState<string | null>(null);
   const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionItem[]>([]);
-  const [billingResetKey, setBillingResetKey] = useState(0);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState(0);
-  const [billCalculated, setBillCalculated] = useState(false);
-  const [billStale, setBillStale] = useState(false);
+  const [isCalculating, setIsCalculating] = useState(false);
   const [clinicName, setClinicName] = useState<string | null>(null);
 
   const isResumingRef = useRef(false);
@@ -101,14 +88,25 @@ export default function ConsultsPage() {
     // resumeConsultation disabled: no session recovery needed.
   } = useConsultation();
 
-  const {
-    doctorFee,
-    medicineTotal,
-    calculate,
-  } = useBilling();
+  // The bill is read from the server: calculatedAt / isStale drive the three billing states and
+  // survive reloads and other devices. Re-read it whenever something that can change it was saved.
+  const billId = currentBill?.id;
+  const refreshBill = useCallback(async () => {
+    if (!billId) return;
+    try {
+      setCurrentBill(await billingService.getById(billId));
+    } catch {
+      // the shared client already reported the error
+    }
+  }, [billId]);
 
-  // Server-backed draft (notes, discounts): autosaved and restored from the database.
-  const draft = useConsultationDraft(currentPrescription?.visitId ?? null);
+  // Server-backed draft (text, discounts and the three lists): autosaved and restored from the database.
+  const draft = useConsultationDraft(currentPrescription?.visitId ?? null, {
+    // a treatment fee change can make the bill stale: ask the server again
+    onSectionSaved: (section) => {
+      if (section === "treatments") void refreshBill();
+    },
+  });
 
   const fetchPatient = useCallback(async (patientId: string) => {
     try {
@@ -282,51 +280,41 @@ export default function ConsultsPage() {
     }
   };
 
-  // A prescription change invalidates a calculated bill: the billing panel resets (via its key)
-  // and, if it had been calculated, the bill is flagged stale until it is recalculated.
-  const invalidateBill = () => {
-    setBillingResetKey((prev) => prev + 1);
-    setBillStale((stale) => stale || billCalculated);
-    setBillCalculated(false);
-  };
-
-  const handleCalculatedChange = (calculated: boolean) => {
-    setBillCalculated(calculated);
-    if (calculated) setBillStale(false);
-  };
-
+  // Adding a prescription item makes the server flag the bill as needing recalculation.
   const handleItemAdded = (item: PrescriptionItem) => {
     setPrescriptionItems((prev) => [...prev, item]);
-    invalidateBill();
+    void refreshBill();
   };
 
   const handlePrescriptionChanged = () => {
-    invalidateBill();
+    // handled by handleItemAdded (items can only be added today)
   };
 
   const handleCalculate = async () => {
-    if (!currentBill) return null;
-    return await calculate(currentBill.id);
+    if (!currentBill) return;
+    setIsCalculating(true);
+    try {
+      await billingService.calculate(currentBill.id);
+      await refreshBill();
+    } catch {
+      // the shared client already reported the error
+    } finally {
+      setIsCalculating(false);
+    }
+  };
+
+  const handleDiscountChange = (panel: DiscountPanel, value: number) => {
+    const field = panel === "doctor" ? "doctorDiscountPct" : panel === "treatment" ? "treatmentDiscountPct" : "pharmacyDiscountPct";
+    draft.setField(field, value);
   };
 
   const handleComplete = async () => {
     if (!currentQueue || !currentPrescription || !currentBill) return;
 
-    if (!draft.values.clinicalNotes.trim()) {
-      setClinicalNotesError("Clinical notes are required before completing the consultation.");
-      // The notes live on the first tab: open it, then bring the box into view.
-      setActiveTab(0);
-      setTimeout(
-        () => document.getElementById("clinical-notes")?.scrollIntoView({ behavior: "smooth", block: "center" }),
-        50
-      );
-      return;
-    }
-
     // Completion reads the SAVED draft, so save any pending edits first and stop if that fails.
     const saved = await draft.flush();
     if (!saved) {
-      setClinicalNotesError("Your latest changes could not be saved. Retry saving before completing.");
+      showSnackbar("Your latest changes could not be saved. Retry saving before completing.", { severity: "error" });
       return;
     }
 
@@ -352,11 +340,7 @@ export default function ConsultsPage() {
     setCurrentPrescription(null);
     setCurrentBill(null);
     dispatch(clearSession());
-    setClinicalNotesError(null);
     setPrescriptionItems([]);
-    setBillingResetKey((prev) => prev + 1);
-    setBillCalculated(false);
-    setBillStale(false);
     setActiveTab(0);
   };
 
@@ -395,6 +379,7 @@ export default function ConsultsPage() {
         patient: currentPatient,
         visitTime: currentVisitTime(),
         draft: draft.values,
+        lists: draft.lists,
         prescriptionItems,
       })
     );
@@ -403,17 +388,27 @@ export default function ConsultsPage() {
   /** Print from the completion modal: built from the SAVED record, not from the form state. */
   const handlePrintSaved = async () => {
     if (!currentPatient || !currentPrescription) return;
+    const visitId = currentPrescription.visitId;
     try {
-      const [saved, items] = await Promise.all([
-        consultationDraftService.get(currentPrescription.visitId),
+      const [saved, items, investigations, treatments, outside] = await Promise.all([
+        consultationDraftService.get(visitId),
         prescriptionService.getItems(currentPrescription.id),
+        consultationSectionService.get<InvestigationItem>(visitId, "investigations"),
+        consultationSectionService.get<TreatmentItem>(visitId, "treatments"),
+        consultationSectionService.get<OutsidePrescriptionItem>(visitId, "outsidePrescription"),
       ]);
+      const savedLists: DraftLists = {
+        investigations: investigations.items,
+        treatments: treatments.items,
+        outsidePrescription: outside.items,
+      };
       print(
         buildConsultationPrintData({
           clinicName,
           patient: currentPatient,
           visitTime: currentVisitTime(),
           draft: saved,
+          lists: savedLists,
           prescriptionItems: items,
         })
       );
@@ -426,9 +421,8 @@ export default function ConsultsPage() {
     loaded: draft.loaded && !!currentPrescription && !!currentBill,
     running: isCascadeRunning,
     saveStatus: draft.status,
-    billCalculated,
-    billStale,
-    hasPrescriptionItems: prescriptionItems.length > 0,
+    billCalculated: !!currentBill?.calculatedAt,
+    billStale: !!currentBill?.isStale,
   });
 
   const consultationTabs: ConsultationTabDef[] = [
@@ -436,30 +430,29 @@ export default function ConsultsPage() {
       id: "diagnosis",
       label: "Preliminary Diagnosis",
       icon: <MedicalInformationOutlinedIcon />,
-      content: (
-        <ClinicalNotesSection
-          id="clinical-notes"
-          value={draft.values.clinicalNotes}
-          onChange={(value) => {
-            draft.setField("clinicalNotes", value);
-            if (value.trim()) setClinicalNotesError(null);
-          }}
-          disabled={isCascadeRunning}
-          error={clinicalNotesError || undefined}
-        />
-      ),
+      content: <DiagnosisTab values={draft.values} onChange={(field, value) => draft.setField(field, value)} disabled={isCascadeRunning} />,
     },
     {
       id: "investigations",
       label: "Investigations",
       icon: <BiotechOutlinedIcon />,
-      content: <TabPlaceholder title="Investigations" />,
+      content: (
+        <InvestigationsTab items={draft.lists.investigations} onChange={(items) => draft.setList("investigations", items)} disabled={isCascadeRunning} />
+      ),
     },
     {
       id: "treatments",
       label: "Treatments",
       icon: <HealingOutlinedIcon />,
-      content: <TabPlaceholder title="Treatments" />,
+      content: (
+        <TreatmentsTab
+          items={draft.lists.treatments}
+          onChange={(items) => draft.setList("treatments", items)}
+          advice={draft.values.adviceToPatient}
+          onAdviceChange={(value) => draft.setField("adviceToPatient", value)}
+          disabled={isCascadeRunning}
+        />
+      ),
     },
     {
       id: "prescription",
@@ -479,7 +472,13 @@ export default function ConsultsPage() {
       id: "outside",
       label: "Outside Prescription",
       icon: <LocalPharmacyOutlinedIcon />,
-      content: <TabPlaceholder title="Outside Prescription" />,
+      content: (
+        <OutsidePrescriptionTab
+          items={draft.lists.outsidePrescription}
+          onChange={(items) => draft.setList("outsidePrescription", items)}
+          disabled={isCascadeRunning}
+        />
+      ),
     },
   ];
 
@@ -555,23 +554,21 @@ export default function ConsultsPage() {
               {currentBill && (
                 <SectionCard title="Billing & Discounts">
                   <BillingSection
-                    key={billingResetKey}
-                    billId={currentBill.id}
-                    hasPrescriptionItems={prescriptionItems.length > 0}
-                    disabled={isCascadeRunning}
-                    onCalculate={handleCalculate}
-                    onCalculatedChange={handleCalculatedChange}
-                    doctorDiscountPct={draft.values.doctorDiscountPct}
-                    pharmacyDiscountPct={draft.values.pharmacyDiscountPct}
-                    onDiscountsChange={
-                      canAddDiscounts
-                        ? (d, p) => {
-                            draft.setField("doctorDiscountPct", d);
-                            draft.setField("pharmacyDiscountPct", p);
-                          }
-                        : undefined
-                    }
+                    bill={currentBill}
+                    prescriptionItemCount={prescriptionItems.length}
+                    medicineCost={sumMedicineTotal(prescriptionItems)}
+                    treatmentCharges={sumTreatmentCharges(draft.lists.treatments)}
+                    discounts={{
+                      doctor: draft.values.doctorDiscountPct,
+                      treatment: draft.values.treatmentDiscountPct,
+                      pharmacy: draft.values.pharmacyDiscountPct,
+                    }}
                     canEditDiscounts={canAddDiscounts}
+                    disabled={isCascadeRunning}
+                    isCalculating={isCalculating}
+                    onCalculate={() => void handleCalculate()}
+                    onReviewPrescription={() => changeTab(3)}
+                    onDiscountChange={handleDiscountChange}
                   />
                 </SectionCard>
               )}

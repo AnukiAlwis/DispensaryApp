@@ -6,7 +6,6 @@ const ready: CompleteState = {
   saveStatus: "saved",
   billCalculated: true,
   billStale: false,
-  hasPrescriptionItems: true,
 };
 
 const reason = (over: Partial<CompleteState>) => getCompleteBlockReason({ ...ready, ...over });
@@ -38,18 +37,14 @@ describe("getCompleteBlockReason", () => {
     expect(reason({ billCalculated: false })).toMatch(/calculate the bill/i);
   });
 
-  test("blocked when the prescription changed after calculation", () => {
+  test("blocked when the prescription or a treatment fee changed after calculation", () => {
+    expect(reason({ billStale: true })).toMatch(/recalculate/i);
     expect(reason({ billCalculated: false, billStale: true })).toMatch(/recalculate/i);
-    // stale wins even if calculated is somehow still true
-    expect(reason({ billCalculated: true, billStale: true })).toMatch(/recalculate/i);
   });
 
-  test("a stale bill does not block when every item was removed (nothing left to recalculate)", () => {
-    expect(reason({ billCalculated: false, billStale: true, hasPrescriptionItems: false })).toBeNull();
-  });
-
-  test("with no prescription items there is nothing to calculate, so Complete is allowed", () => {
-    expect(reason({ billCalculated: false, hasPrescriptionItems: false })).toBeNull();
+  test("the bill must be calculated even when nothing was prescribed", () => {
+    // there is no special case for an empty prescription: the server requires a calculated bill too
+    expect(reason({ billCalculated: false })).not.toBeNull();
   });
 
   test("a failed save is reported before the bill reason", () => {

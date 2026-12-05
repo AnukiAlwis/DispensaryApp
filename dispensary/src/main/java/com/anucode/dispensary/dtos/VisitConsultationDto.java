@@ -21,6 +21,7 @@ public class VisitConsultationDto {
     private String adviceToPatient;
     private Integer doctorDiscountPct;
     private Integer pharmacyDiscountPct;
+    private Integer treatmentDiscountPct;
     private String status;
     private Long version;
     private LocalDateTime updatedAt;

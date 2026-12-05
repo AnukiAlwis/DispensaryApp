@@ -27,6 +27,7 @@ public class BillServiceImpl implements BillService {
     private final MedicineRepository medicineRepository;
     private final UserRepository userRepository;
     private final PatientRepository patientRepository;
+    private final VisitTreatmentRepository visitTreatmentRepository;
     private final ModelMapper modelMapper;
 
     public BillServiceImpl(BillRepository billRepository,
@@ -38,6 +39,7 @@ public class BillServiceImpl implements BillService {
                            MedicineRepository medicineRepository,
                            UserRepository userRepository,
                            PatientRepository patientRepository,
+                           VisitTreatmentRepository visitTreatmentRepository,
                            ModelMapper modelMapper) {
         this.billRepository = billRepository;
         this.billLineItemRepository = billLineItemRepository;
@@ -48,7 +50,17 @@ public class BillServiceImpl implements BillService {
         this.medicineRepository = medicineRepository;
         this.userRepository = userRepository;
         this.patientRepository = patientRepository;
+        this.visitTreatmentRepository = visitTreatmentRepository;
         this.modelMapper = modelMapper;
+
+        // The bill's line items are always read from the repository (see getBill). Never let the mapper
+        // walk the entity's lazy lineItems collection: after a recalculation in the same transaction it
+        // still references line items that were just deleted, and touching them fails with
+        // "Unable to find BillLineItem with id ...".
+        if (modelMapper.getTypeMap(Bill.class, BillResponseDto.class) == null) {
+            modelMapper.createTypeMap(Bill.class, BillResponseDto.class)
+                    .addMappings(mapping -> mapping.skip(BillResponseDto::setLineItems));
+        }
     }
 
     @Override
@@ -194,6 +206,7 @@ public class BillServiceImpl implements BillService {
         dto.setVisitId(bill.getPrescription().getVisit().getId());
         dto.setPatientId(bill.getPatient() != null ? bill.getPatient().getId() : null);
         dto.setStatus(bill.getStatus().name());
+        dto.setIsStale(isStale(bill));
 
         // Load prescription items to get dose/frequency per medicine
         List<PrescriptionItem> prescriptionItems = prescriptionItemRepository.findByPrescriptionId(bill.getPrescription().getId());
@@ -240,29 +253,9 @@ public class BillServiceImpl implements BillService {
         // refresh line items from dispense (in case new dispense happened)
         createOrRefreshLineItemsFromDispense(bill);
 
-        // compute medicineTotal
-        BigDecimal medicineTotal = sumLineItems(bill);
-        bill.setMedicineTotal(medicineTotal);
-
-        // doctorFeeFinal
-        BigDecimal doctorFeeFinal = bill.getDoctorFee();
-        if (bill.getDoctorDiscountPct() != null) {
-            doctorFeeFinal = bill.getDoctorFee()
-                    .subtract(bill.getDoctorFee().multiply(BigDecimal.valueOf(bill.getDoctorDiscountPct())).divide(BigDecimal.valueOf(100)));
-        }
-        bill.setDoctorFeeFinal(doctorFeeFinal);
-
-        // medicineTotalFinal
-        BigDecimal medicineTotalFinal = medicineTotal;
-        if (bill.getPharmacyDiscountPct() != null) {
-            medicineTotalFinal = medicineTotal
-                    .subtract(medicineTotal.multiply(BigDecimal.valueOf(bill.getPharmacyDiscountPct())).divide(BigDecimal.valueOf(100)));
-        }
-        bill.setMedicineTotalFinal(medicineTotalFinal);
-
-        // grand total
-        BigDecimal grandTotal = doctorFeeFinal.add(medicineTotalFinal);
-        bill.setGrandTotal(grandTotal);
+        // recompute every total (doctor, treatments, medicine) in one place
+        recomputeTotals(bill, sumLineItems(bill));
+        bill.setCalculatedAt(LocalDateTime.now());
 
         bill.setUpdatedAt(LocalDateTime.now());
         billRepository.save(bill);
@@ -296,6 +289,7 @@ public class BillServiceImpl implements BillService {
 
         if (dto.getDoctorDiscountPct() != null) bill.setDoctorDiscountPct(dto.getDoctorDiscountPct());
         if (dto.getPharmacyDiscountPct() != null) bill.setPharmacyDiscountPct(dto.getPharmacyDiscountPct());
+        if (dto.getTreatmentDiscountPct() != null) bill.setTreatmentDiscountPct(dto.getTreatmentDiscountPct());
 
         // persist discounts and recalculate
         billRepository.save(bill);
@@ -366,38 +360,59 @@ public class BillServiceImpl implements BillService {
         // 1. Re-fetch line items from DB to ensure you have latest data
         List<BillLineItem> lineItems = billLineItemRepository.findByBillId(bill.getId());
 
-        // 2. Sum medicine totals
+        // 2. Recompute every total from the line items, the visit's priced treatments and the stored discounts
         BigDecimal medicineTotal = lineItems.stream()
                 .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQty())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        bill.setMedicineTotal(medicineTotal);
-
-        // 3. Apply pharmacy discount if set
-        if (bill.getPharmacyDiscountPct() != null) {
-            BigDecimal discountAmount = medicineTotal
-                    .multiply(BigDecimal.valueOf(bill.getPharmacyDiscountPct()))
-                    .divide(BigDecimal.valueOf(100));
-            bill.setMedicineTotalFinal(medicineTotal.subtract(discountAmount));
-        } else {
-            bill.setMedicineTotalFinal(medicineTotal);
-        }
-
-        // 4. Apply doctor discount if set
-        if (bill.getDoctorDiscountPct() != null) {
-            BigDecimal doctorDiscountAmount = bill.getDoctorFee()
-                    .multiply(BigDecimal.valueOf(bill.getDoctorDiscountPct()))
-                    .divide(BigDecimal.valueOf(100));
-            bill.setDoctorFeeFinal(bill.getDoctorFee().subtract(doctorDiscountAmount));
-        } else {
-            bill.setDoctorFeeFinal(bill.getDoctorFee());
-        }
-
-        // 5. Grand total
-        bill.setGrandTotal(bill.getDoctorFeeFinal().add(bill.getMedicineTotalFinal()));
+        recomputeTotals(bill, medicineTotal);
 
         // 6. Save changes
         billRepository.save(bill);
+    }
+
+    /**
+     * Single source of truth for the bill's amounts: doctor fee, treatments and medicine, each with
+     * its own discount percentage, plus the grand total. Used by both the explicit calculation and
+     * the recalculation at creation / after dispensing, so the treatments charge and its discount
+     * are never dropped or reset.
+     */
+    private void recomputeTotals(Bill bill, BigDecimal medicineTotal) {
+        BigDecimal doctorFee = bill.getDoctorFee() == null ? BigDecimal.ZERO : bill.getDoctorFee();
+        BigDecimal doctorFeeFinal = applyDiscount(doctorFee, bill.getDoctorDiscountPct());
+
+        bill.setMedicineTotal(medicineTotal);
+        BigDecimal medicineTotalFinal = applyDiscount(medicineTotal, bill.getPharmacyDiscountPct());
+        bill.setMedicineTotalFinal(medicineTotalFinal);
+
+        BigDecimal treatmentTotal = billedTreatmentTotal(bill);
+        BigDecimal treatmentTotalFinal = applyDiscount(treatmentTotal, bill.getTreatmentDiscountPct());
+        bill.setTreatmentTotal(treatmentTotal);
+        bill.setTreatmentTotalFinal(treatmentTotalFinal);
+
+        bill.setDoctorFeeFinal(doctorFeeFinal);
+        bill.setGrandTotal(doctorFeeFinal.add(treatmentTotalFinal).add(medicineTotalFinal));
+    }
+
+    private BigDecimal applyDiscount(BigDecimal amount, Integer pct) {
+        if (pct == null || pct == 0) {
+            return amount;
+        }
+        return amount.subtract(amount.multiply(BigDecimal.valueOf(pct)).divide(BigDecimal.valueOf(100)));
+    }
+
+    /** Sum of the fees of the visit's priced treatments (unpriced ones are not billed). */
+    private BigDecimal billedTreatmentTotal(Bill bill) {
+        UUID visitId = bill.getPrescription().getVisit().getId();
+        return visitTreatmentRepository.findByVisitIdOrderBySortOrderAsc(visitId).stream()
+                .map(VisitTreatment::getFee)
+                .filter(fee -> fee != null && fee.signum() > 0)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** The bill was calculated, and the prescription or a priced treatment changed after that. */
+    private boolean isStale(Bill bill) {
+        LocalDateTime changedAt = bill.getPrescription().getVisit().getBillingInputsChangedAt();
+        return bill.getCalculatedAt() != null && changedAt != null && changedAt.isAfter(bill.getCalculatedAt());
     }
 
 }

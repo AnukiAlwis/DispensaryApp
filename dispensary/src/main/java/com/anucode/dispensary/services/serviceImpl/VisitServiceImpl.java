@@ -9,6 +9,7 @@ import com.anucode.dispensary.exception.TenantMismatchException;
 import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.exception.VisitNotFoundException;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.services.VisitClinicalSectionService;
 import com.anucode.dispensary.services.VisitConsultationService;
 import com.anucode.dispensary.services.VisitService;
 import org.modelmapper.ModelMapper;
@@ -32,6 +33,7 @@ public class VisitServiceImpl implements VisitService {
     private final VisitNoteRepository visitNoteRepository;
     private final ModelMapper modelMapper;
     private final VisitConsultationService visitConsultationService;
+    private final VisitClinicalSectionService clinicalSectionService;
 
     public VisitServiceImpl(VisitRepository visitRepository,
                             TenantRepository tenantRepository,
@@ -39,8 +41,10 @@ public class VisitServiceImpl implements VisitService {
                             UserRepository userRepository,
                             VisitNoteRepository visitNoteRepository,
                             ModelMapper modelMapper,
-                            VisitConsultationService visitConsultationService) {
+                            VisitConsultationService visitConsultationService,
+                            VisitClinicalSectionService clinicalSectionService) {
         this.visitConsultationService = visitConsultationService;
+        this.clinicalSectionService = clinicalSectionService;
         this.visitRepository = visitRepository;
         this.tenantRepository = tenantRepository;
         this.patientRepository = patientRepository;
@@ -157,6 +161,11 @@ public class VisitServiceImpl implements VisitService {
                             .collect(Collectors.toList());
 
                     dto.setNotes(notes);
+
+                    // A patient's visit history also carries the clinical content of each visit (no fees)
+                    if (patientId != null) {
+                        dto.setClinicalDetail(clinicalSectionService.getClinicalDetail(tenantId, v.getId()));
+                    }
 
                     return dto;
                 })

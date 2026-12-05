@@ -115,6 +115,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         item.setPrescription(prescription);
 
         prescriptionItemRepository.save(item);
+
+        // A new item changes what the bill should contain: flag the bill for recalculation
+        Visit billedVisit = prescription.getVisit();
+        billedVisit.setBillingInputsChangedAt(LocalDateTime.now());
+        visitRepository.save(billedVisit);
         return item.getId();
     }
 
@@ -132,6 +137,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                     if (item.getMedicine() != null) {
                         dto.setMedicineName(item.getMedicine().getName());
                         dto.setMedicineStrength(item.getMedicine().getStrength());
+                        dto.setUnitPrice(item.getMedicine().getSellPrice());
                     }
                     return dto;
                 })

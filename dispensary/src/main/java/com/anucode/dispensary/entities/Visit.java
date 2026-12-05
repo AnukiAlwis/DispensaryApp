@@ -48,6 +48,10 @@ public class Visit {
     @Column(name = "doctor_fee", nullable = false)
     private BigDecimal doctorFee;
 
+    /** Last real change to anything that affects the bill (prescription items, priced treatments). */
+    @Column(name = "billing_inputs_changed_at")
+    private LocalDateTime billingInputsChangedAt;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

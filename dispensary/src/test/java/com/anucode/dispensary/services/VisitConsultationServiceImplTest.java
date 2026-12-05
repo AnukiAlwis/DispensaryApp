@@ -224,13 +224,13 @@ class VisitConsultationServiceImplTest {
         VisitConsultation draft = existingDraft(2L);
         draft.setDoctorDiscountPct(10);
         draft.setPharmacyDiscountPct(5);
+        draft.setTreatmentDiscountPct(15);
         when(consultationRepository.findByTenantIdAndVisitId(tenantId, visitId)).thenReturn(Optional.of(draft));
 
         Prescription prescription = new Prescription();
         prescription.setId(UUID.randomUUID());
         when(prescriptionRepository.findByVisitId(visitId)).thenReturn(Optional.of(prescription));
-        BillResponseDto bill = new BillResponseDto();
-        bill.setId(UUID.randomUUID());
+        BillResponseDto bill = currentBill();
         when(billService.getBillByPrescriptionId(tenantId, prescription.getId())).thenReturn(bill);
 
         VisitConsultationDto result = service.complete(tenantId, userId, visitId);
@@ -245,7 +245,69 @@ class VisitConsultationServiceImplTest {
         assertTrue(note.getValue().getNote().contains("Working diagnosis: flu"));
 
         verify(billService).updateDiscounts(eq(tenantId), eq(userId), eq(bill.getId()),
-                argThat(d -> d.getDoctorDiscountPct() == 10 && d.getPharmacyDiscountPct() == 5));
+                argThat(d -> d.getDoctorDiscountPct() == 10 && d.getPharmacyDiscountPct() == 5
+                        && d.getTreatmentDiscountPct() == 15));
+    }
+
+    private BillResponseDto currentBill() {
+        BillResponseDto bill = new BillResponseDto();
+        bill.setId(UUID.randomUUID());
+        bill.setCalculatedAt(LocalDateTime.now());
+        bill.setIsStale(false);
+        return bill;
+    }
+
+    private void givenBillFor(BillResponseDto bill) {
+        when(consultationRepository.findByTenantIdAndVisitId(tenantId, visitId)).thenReturn(Optional.of(existingDraft(2L)));
+        Prescription prescription = new Prescription();
+        prescription.setId(UUID.randomUUID());
+        when(prescriptionRepository.findByVisitId(visitId)).thenReturn(Optional.of(prescription));
+        if (bill == null) {
+            when(billService.getBillByPrescriptionId(tenantId, prescription.getId()))
+                    .thenThrow(new com.anucode.dispensary.exception.NotFoundException("Bill not found"));
+        } else {
+            when(billService.getBillByPrescriptionId(tenantId, prescription.getId())).thenReturn(bill);
+        }
+    }
+
+    @Test
+    void completeRejectedWhenThereIsNoBill() {
+        givenBillFor(null);
+
+        InvalidRequestException ex = assertThrows(InvalidRequestException.class,
+                () -> service.complete(tenantId, userId, visitId));
+
+        assertTrue(ex.getMessage().toLowerCase().contains("no bill"));
+        assertEquals(Visit.Status.OPEN, visit.getStatus()); // the visit stays open
+        verify(visitNoteRepository, never()).save(any());
+    }
+
+    @Test
+    void completeRejectedWhenTheBillWasNeverCalculated() {
+        BillResponseDto bill = currentBill();
+        bill.setCalculatedAt(null);
+        givenBillFor(bill);
+
+        InvalidRequestException ex = assertThrows(InvalidRequestException.class,
+                () -> service.complete(tenantId, userId, visitId));
+
+        assertTrue(ex.getMessage().toLowerCase().contains("not been calculated"));
+        assertEquals(Visit.Status.OPEN, visit.getStatus());
+        verify(billService, never()).updateDiscounts(any(), any(), any(), any());
+    }
+
+    @Test
+    void completeRejectedWhenTheBillIsStale() {
+        BillResponseDto bill = currentBill();
+        bill.setIsStale(true);
+        givenBillFor(bill);
+
+        InvalidRequestException ex = assertThrows(InvalidRequestException.class,
+                () -> service.complete(tenantId, userId, visitId));
+
+        assertTrue(ex.getMessage().toLowerCase().contains("recalculate"));
+        assertEquals(Visit.Status.OPEN, visit.getStatus());
+        verify(visitNoteRepository, never()).save(any());
     }
 
     @Test

@@ -63,6 +63,22 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
 
     @Override
     public VisitConsultationDto update(UUID tenantId, UUID currentUserId, UUID visitId, VisitConsultationUpdateDto dto) {
+        VisitConsultation draft = prepareDraftForWrite(tenantId, currentUserId, visitId, dto.getVersion());
+
+        if (dto.getClinicalNotes() != null) draft.setClinicalNotes(dto.getClinicalNotes());
+        if (dto.getPresentingComplaint() != null) draft.setPresentingComplaint(dto.getPresentingComplaint());
+        if (dto.getExaminationFindings() != null) draft.setExaminationFindings(dto.getExaminationFindings());
+        if (dto.getWorkingDiagnosis() != null) draft.setWorkingDiagnosis(dto.getWorkingDiagnosis());
+        if (dto.getAdviceToPatient() != null) draft.setAdviceToPatient(dto.getAdviceToPatient());
+        if (dto.getDoctorDiscountPct() != null) draft.setDoctorDiscountPct(validPct(dto.getDoctorDiscountPct()));
+        if (dto.getPharmacyDiscountPct() != null) draft.setPharmacyDiscountPct(validPct(dto.getPharmacyDiscountPct()));
+        if (dto.getTreatmentDiscountPct() != null) draft.setTreatmentDiscountPct(validPct(dto.getTreatmentDiscountPct()));
+
+        return toDto(saveTouchedDraftEntity(draft, currentUserId));
+    }
+
+    @Override
+    public VisitConsultation prepareDraftForWrite(UUID tenantId, UUID currentUserId, UUID visitId, Long clientVersion) {
         Visit visit = loadVisit(tenantId, visitId);
 
         if (visit.getStatus() != Visit.Status.OPEN) {
@@ -74,7 +90,7 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
         // Client-facing version: 0 = nothing saved yet, then 1, 2, ... (JPA row version + 1),
         // so an empty draft and a freshly created one can never be confused.
         long storedVersion = draft == null ? 0L : draft.getVersion() + 1;
-        if (dto.getVersion() == null || dto.getVersion() != storedVersion) {
+        if (clientVersion == null || clientVersion != storedVersion) {
             VisitConsultationDto current = draft == null ? emptyDraft(visitId) : toDto(draft);
             throw new ConsultationVersionConflictException(
                     "Consultation was changed elsewhere. Reloaded the latest saved version.", current);
@@ -84,9 +100,6 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
             throw new InvalidRequestException("Consultation draft is " + draft.getStatus() + " and read-only");
         }
 
-        User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new UserNotFoundException("Current user not found"));
-
         if (draft == null) {
             draft = VisitConsultation.builder()
                     .tenant(visit.getTenant())
@@ -94,18 +107,21 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
                     .status(VisitConsultation.Status.ACTIVE)
                     .build();
         }
+        return draft;
+    }
 
-        if (dto.getClinicalNotes() != null) draft.setClinicalNotes(dto.getClinicalNotes());
-        if (dto.getPresentingComplaint() != null) draft.setPresentingComplaint(dto.getPresentingComplaint());
-        if (dto.getExaminationFindings() != null) draft.setExaminationFindings(dto.getExaminationFindings());
-        if (dto.getWorkingDiagnosis() != null) draft.setWorkingDiagnosis(dto.getWorkingDiagnosis());
-        if (dto.getAdviceToPatient() != null) draft.setAdviceToPatient(dto.getAdviceToPatient());
-        if (dto.getDoctorDiscountPct() != null) draft.setDoctorDiscountPct(validPct(dto.getDoctorDiscountPct()));
-        if (dto.getPharmacyDiscountPct() != null) draft.setPharmacyDiscountPct(validPct(dto.getPharmacyDiscountPct()));
+    @Override
+    public long saveTouchedDraft(VisitConsultation draft, UUID currentUserId) {
+        return toDto(saveTouchedDraftEntity(draft, currentUserId)).getVersion();
+    }
+
+    private VisitConsultation saveTouchedDraftEntity(VisitConsultation draft, UUID currentUserId) {
+        User user = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new UserNotFoundException("Current user not found"));
         draft.setUpdatedAt(LocalDateTime.now());
         draft.setUpdatedBy(user);
-
-        return toDto(consultationRepository.saveAndFlush(draft));
+        // saveAndFlush bumps the JPA row version even when only child rows changed
+        return consultationRepository.saveAndFlush(draft);
     }
 
     @Override
@@ -129,6 +145,9 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
         if (draft.getStatus() != VisitConsultation.Status.ACTIVE) {
             throw new InvalidRequestException("Consultation draft is " + draft.getStatus());
         }
+
+        // A consultation can only be completed with a calculated, up-to-date bill (also enforced in the UI)
+        assertBillIsCurrent(tenantId, visitId);
 
         String summary = buildSummary(draft);
         if (!summary.isBlank()) {
@@ -190,8 +209,33 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
         return pct;
     }
 
+    /** Rejects completion when the bill is missing, never calculated, or stale. */
+    private void assertBillIsCurrent(UUID tenantId, UUID visitId) {
+        BillResponseDto bill = prescriptionRepository.findByVisitId(visitId)
+                .map(p -> {
+                    try {
+                        return billService.getBillByPrescriptionId(tenantId, p.getId());
+                    } catch (RuntimeException notFound) {
+                        return null;
+                    }
+                })
+                .orElse(null);
+
+        if (bill == null) {
+            throw new InvalidRequestException("Cannot complete: this visit has no bill. Calculate the bill first.");
+        }
+        if (bill.getCalculatedAt() == null) {
+            throw new InvalidRequestException("Cannot complete: the bill has not been calculated.");
+        }
+        if (Boolean.TRUE.equals(bill.getIsStale())) {
+            throw new InvalidRequestException(
+                    "Cannot complete: the prescription or treatments changed after the bill was calculated. Recalculate the bill.");
+        }
+    }
+
     private void applyDiscountsToBill(UUID tenantId, UUID currentUserId, UUID visitId, VisitConsultation draft) {
-        if (draft.getDoctorDiscountPct() == null && draft.getPharmacyDiscountPct() == null) {
+        if (draft.getDoctorDiscountPct() == null && draft.getPharmacyDiscountPct() == null
+                && draft.getTreatmentDiscountPct() == null) {
             return;
         }
         prescriptionRepository.findByVisitId(visitId).ifPresent(prescription -> {
@@ -199,6 +243,7 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
             BillDiscountUpdateDto discounts = new BillDiscountUpdateDto();
             discounts.setDoctorDiscountPct(draft.getDoctorDiscountPct());
             discounts.setPharmacyDiscountPct(draft.getPharmacyDiscountPct());
+            discounts.setTreatmentDiscountPct(draft.getTreatmentDiscountPct());
             billService.updateDiscounts(tenantId, currentUserId, bill.getId(), discounts);
         });
     }
@@ -239,6 +284,7 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
                 .adviceToPatient(c.getAdviceToPatient())
                 .doctorDiscountPct(c.getDoctorDiscountPct())
                 .pharmacyDiscountPct(c.getPharmacyDiscountPct())
+                .treatmentDiscountPct(c.getTreatmentDiscountPct())
                 .status(c.getStatus().name())
                 .version((c.getVersion() == null ? 0L : c.getVersion()) + 1)
                 .updatedAt(c.getUpdatedAt())

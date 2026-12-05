@@ -3,12 +3,14 @@ package com.anucode.dispensary.controllers;
 import com.anucode.dispensary.config.TenantContext;
 import com.anucode.dispensary.dtos.VisitConsultationDto;
 import com.anucode.dispensary.dtos.VisitConsultationUpdateDto;
+import com.anucode.dispensary.exception.PermissionDeniedException;
 import com.anucode.dispensary.security.Permissions;
 import com.anucode.dispensary.services.VisitConsultationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -31,9 +33,22 @@ public class VisitConsultationController {
     @PreAuthorize("hasAuthority('" + Permissions.CONSULT_EDIT + "')")
     public ResponseEntity<VisitConsultationDto> update(@PathVariable UUID visitId,
                                                        @Valid @RequestBody VisitConsultationUpdateDto request) {
+        // Changing any discount needs the discounts permission, not just consult-edit
+        boolean changesDiscount = request.getDoctorDiscountPct() != null
+                || request.getPharmacyDiscountPct() != null
+                || request.getTreatmentDiscountPct() != null;
+        if (changesDiscount && !hasAuthority(Permissions.DISCOUNTS_ADD)) {
+            throw new PermissionDeniedException("You do not have permission to change discounts");
+        }
+
         UUID tenantId = UUID.fromString(TenantContext.getTenantId());
         UUID currentUserId = TenantContext.getCurrentUser();
         return ResponseEntity.ok(consultationService.update(tenantId, currentUserId, visitId, request));
+    }
+
+    private boolean hasAuthority(String authority) {
+        return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(granted -> authority.equals(granted.getAuthority()));
     }
 
     @PostMapping("/complete")
