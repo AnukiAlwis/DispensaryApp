@@ -176,6 +176,15 @@ public class GlobalExceptionHandler {
                 .body(ex.getCurrentDraft());
     }
 
+    // History Summary conflict: 409 with the current patient so the client can show the latest text
+    @ExceptionHandler(HistorySummaryConflictException.class)
+    public ResponseEntity<com.anucode.dispensary.dtos.PatientResponseDto> handleHistorySummaryConflict(
+            HistorySummaryConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("X-Conflict-Message", ex.getMessage())
+                .body(ex.getCurrentPatient());
+    }
+
     // Generic Fallback
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGeneral(Exception ex) {

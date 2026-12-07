@@ -12,7 +12,7 @@ public interface PatientService {
 
     PatientResponseDto getPatientById(UUID tenantId, UUID patientId);
 
-    PatientResponseDto updatePatient(UUID tenantId, UUID patientId, PatientRequestDto requestDto);
+    PatientResponseDto updatePatient(UUID tenantId, UUID currentUserId, UUID patientId, PatientRequestDto requestDto);
 
     List<PatientResponseDto> searchPatients(UUID tenantId, String query);
 }

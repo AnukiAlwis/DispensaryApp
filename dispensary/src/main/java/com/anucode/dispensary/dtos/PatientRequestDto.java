@@ -33,4 +33,11 @@ public class PatientRequestDto {
     private String contact;
 
     private String address;
+
+    /** Optional. HAS_ALLERGIES needs at least one allergy; the other states clear the list. */
+    private com.anucode.dispensary.entities.Patient.AllergyStatus allergyStatus;
+
+    /** One allergy per line. */
+    @jakarta.validation.constraints.Size(max = 4000)
+    private String allergies;
 }

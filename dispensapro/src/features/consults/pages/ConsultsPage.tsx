@@ -24,8 +24,10 @@ import { useConsultation, FINALIZATION_STEPS, INITIATION_STEPS } from "../hooks/
 import { useConsultationDraft } from "../hooks/useConsultationDraft";
 import { useHasPermission } from "../../../hooks/usePermissions";
 import IdleQueueCard from "../components/IdleQueueCard";
-import ActivePatientHeader from "../components/ActivePatientHeader";
-import PastVisitsAccordion from "../components/PastVisitsAccordion";
+import PatientInfoCard from "../components/PatientContext/PatientInfoCard";
+import SocialSummaryCard from "../components/PatientContext/SocialSummaryCard";
+import HistorySummaryCard from "../components/PatientContext/HistorySummaryCard";
+import VisitHistoryTimeline from "../components/PatientContext/VisitHistoryTimeline";
 import PrescriptionBuilder from "../components/PrescriptionBuilder";
 import BillingSection from "../components/BillingSection";
 import DiagnosisTab from "../components/ClinicalTabs/DiagnosisTab";
@@ -56,6 +58,8 @@ export default function ConsultsPage() {
 
   const canCreateConsult = useHasPermission("CONSULT_CREATE");
   const canEditConsult = useHasPermission("CONSULT_EDIT");
+  const canEditPatient = useHasPermission("PATIENT_EDIT");
+  const canEditPatientContext = canEditConsult || canEditPatient;
   const canAddDiscounts = useHasPermission("DISCOUNTS_ADD");
 
   const [status, setStatus] = useState<"idle" | "active" | "completed">("idle");
@@ -526,10 +530,12 @@ export default function ConsultsPage() {
         <ConsultationWorkspace
           left={
             <>
-              <ActivePatientHeader
-                queue={currentQueue}
+              <PatientInfoCard
                 patient={currentPatient}
-                bookingDateTime={currentQueue.createdAt}
+                queueNumber={currentQueue.queueNumber}
+                bookingTime={currentQueue.createdAt}
+                canEditAllergies={canEditPatientContext}
+                onPatientChange={setCurrentPatient}
               />
 
               <Box sx={{ mb: 3 }}>
@@ -583,9 +589,22 @@ export default function ConsultsPage() {
             </>
           }
           right={
-            <SectionCard title="Past Visits" noPadding>
-              <PastVisitsAccordion visits={visitHistory} />
-            </SectionCard>
+            <>
+              {/* keyed by patient so each patient starts with their own text */}
+              <SocialSummaryCard
+                key={`social-${currentPatient.id}`}
+                patient={currentPatient}
+                canEdit={canEditPatientContext}
+                onPatientChange={setCurrentPatient}
+              />
+              <HistorySummaryCard
+                key={`history-${currentPatient.id}`}
+                patient={currentPatient}
+                canEdit={canEditPatientContext}
+                onPatientChange={setCurrentPatient}
+              />
+              {currentPatient.id && <VisitHistoryTimeline key={`visits-${currentPatient.id}`} patientId={currentPatient.id} />}
+            </>
           }
         />
       )}

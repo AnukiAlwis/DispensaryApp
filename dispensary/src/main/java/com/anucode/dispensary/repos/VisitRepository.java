@@ -13,5 +13,14 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
     List<Visit> findByTenantId(UUID tenantId);
 
     List<Visit> findByTenantIdAndPatientIdOrderByVisitTimeDesc(UUID tenantId, UUID patientId);
+
+    /** Completed visits for the visit history (page sort decides the order). */
+    org.springframework.data.domain.Page<Visit> findByTenantIdAndPatientIdAndStatus(
+            UUID tenantId, UUID patientId, Visit.Status status, org.springframework.data.domain.Pageable pageable);
+
+    long countByTenantIdAndPatientIdAndStatus(UUID tenantId, UUID patientId, Visit.Status status);
+
+    java.util.Optional<Visit> findFirstByTenantIdAndPatientIdAndStatusOrderByVisitTimeDesc(
+            UUID tenantId, UUID patientId, Visit.Status status);
 }
 
