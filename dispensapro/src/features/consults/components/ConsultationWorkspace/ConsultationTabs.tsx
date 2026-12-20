@@ -50,7 +50,18 @@ export default function ConsultationTabs({ tabs, activeIndex, onChange, footer }
       <Box
         role="tablist"
         aria-label="Current consultation sections"
-        sx={{ display: "flex", gap: 0.5, overflowX: "auto", px: 0.5, position: "relative", zIndex: 1 }}
+        // overflowX: auto turns overflowY into auto as well, so the row itself (not each tab) overlaps
+        // the panel by 1px; a negative margin on the tabs would overflow the row and add a vertical scrollbar.
+        sx={{
+          display: "flex",
+          gap: 0.5,
+          overflowX: "auto",
+          overflowY: "hidden",
+          px: 0.5,
+          mb: "-1px",
+          position: "relative",
+          zIndex: 1,
+        }}
       >
         {tabs.map((tab, index) => {
           const active = index === activeIndex;
@@ -88,7 +99,6 @@ export default function ConsultationTabs({ tabs, activeIndex, onChange, footer }
                 // The active tab sits on the panel surface and overlaps its top border, so it joins it.
                 bgcolor: active ? "background.paper" : "action.hover",
                 color: active ? "primary.dark" : "text.secondary",
-                mb: "-1px",
                 pb: active ? "calc(10px + 1px)" : 1.25,
                 "&:hover": { color: "primary.dark" },
                 "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },

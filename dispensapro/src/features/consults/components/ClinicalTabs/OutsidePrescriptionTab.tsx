@@ -3,6 +3,7 @@ import { Box, Button, IconButton, Tooltip, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import ClinicalTextField from "./ClinicalTextField";
+import FrequencyField from "./FrequencyField";
 import { OutsidePrescriptionItem } from "../../types";
 
 interface OutsidePrescriptionTabProps {
@@ -69,13 +70,10 @@ export default function OutsidePrescriptionTab({ items, onChange, disabled = fal
           />
         </Box>
         <Box sx={{ flex: "1 1 130px" }}>
-          <ClinicalTextField
-            label="Frequency"
-            placeholder="e.g. Nocte"
+          <FrequencyField
             value={draft.frequency}
-            onChange={(e) => setDraft({ ...draft, frequency: e.target.value })}
+            onChange={(frequency) => setDraft((d) => ({ ...d, frequency }))}
             disabled={disabled}
-            inputProps={{ maxLength: 255 }}
           />
         </Box>
         <Box sx={{ flex: "0 1 90px", minWidth: 80 }}>
@@ -124,7 +122,7 @@ export default function OutsidePrescriptionTab({ items, onChange, disabled = fal
                 <ClinicalTextField label="Dose" value={item.dose} onChange={(e) => update(index, { dose: e.target.value })} disabled={disabled} inputProps={{ maxLength: 255 }} />
               </Box>
               <Box sx={{ flex: "1 1 130px" }} role="cell">
-                <ClinicalTextField label="Frequency" value={item.frequency} onChange={(e) => update(index, { frequency: e.target.value })} disabled={disabled} inputProps={{ maxLength: 255 }} />
+                <FrequencyField value={item.frequency} onChange={(frequency) => update(index, { frequency })} disabled={disabled} />
               </Box>
               <Box sx={{ flex: "0 1 90px", minWidth: 80 }} role="cell">
                 <ClinicalTextField

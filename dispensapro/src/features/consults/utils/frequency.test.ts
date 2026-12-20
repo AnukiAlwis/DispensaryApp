@@ -99,3 +99,27 @@ describe("calculateQuantity - decimal dosage and rounding", () => {
     expect(calculateQuantity("0.25 tablet", "Twice daily", 3)).toBe(2);
   });
 });
+
+describe("standard frequency codes from the dropdown", () => {
+  test.each([
+    ["OD", 1], ["BD", 2], ["TDS", 3], ["QDS", 4], ["Mane", 1], ["Nocte", 1], ["HS", 1],
+    ["AC", 3], ["PC", 3], ["Q4H", 6], ["Q6H", 4], ["Q8H", 3], ["PRN", 1], ["Stat", 1],
+  ])("maps %s to %d times/day", (code, expected) => {
+    expect(parseFrequency(code)).toBe(expected);
+  });
+
+  test("EOD is not mistaken for OD, and halves the quantity", () => {
+    expect(parseFrequency("EOD")).toBe(0.5);
+    expect(calculateQuantity("1 tablet", "EOD", 10)).toBe(5);
+    expect(calculateQuantity("1 tablet", "EOD", 5)).toBe(3); // rounded up
+  });
+
+  test("Weekly is one dose per 7 days with no floating-point overshoot", () => {
+    expect(calculateQuantity("1 tablet", "Weekly", 14)).toBe(2);
+    expect(calculateQuantity("1 tablet", "Weekly", 28)).toBe(4);
+  });
+
+  test("QDS for 5 days with 2 tablets gives 40", () => {
+    expect(calculateQuantity("2 tablets", "QDS", 5)).toBe(40);
+  });
+});

@@ -2,21 +2,16 @@ import { useState, useEffect, useMemo } from "react";
 import {
   Box,
   TextField,
-  Autocomplete,
   Button,
   Typography,
 } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import { Medicine } from "../../pharmacy/types";
 import { calculateQuantity } from "../utils/frequency";
+import FrequencyField from "./ClinicalTabs/FrequencyField";
 
-const FREQUENCY_OPTIONS = [
-  "After meals",
-  "Before meals",
-  "Twice daily",
-  "At bedtime",
-  "Every 6 hours",
-];
+/** Default frequency for a new item: after meals (3 a day), as before. */
+const DEFAULT_FREQUENCY = "PC";
 
 interface PrescriptionItemRowProps {
   medicine: Medicine;
@@ -37,7 +32,7 @@ export default function PrescriptionItemRow({
   onConfirm,
 }: PrescriptionItemRowProps) {
   const [dosage, setDosage] = useState("");
-  const [frequency, setFrequency] = useState<string | null>("After meals");
+  const [frequency, setFrequency] = useState<string>(DEFAULT_FREQUENCY);
   const [duration, setDuration] = useState<number>(1);
   const [isCommitted, setIsCommitted] = useState(false);
 
@@ -52,7 +47,7 @@ export default function PrescriptionItemRow({
     if (isCommitted) {
       setIsCommitted(false);
       setDosage("");
-      setFrequency("After meals");
+      setFrequency(DEFAULT_FREQUENCY);
       setDuration(1);
     }
   }, [medicine.id]);
@@ -115,16 +110,12 @@ export default function PrescriptionItemRow({
           />
         </Box>
         <Box sx={{ flex: "1 1 160px", minWidth: 140 }}>
-          <Autocomplete
-            freeSolo
-            options={FREQUENCY_OPTIONS}
+          <FrequencyField
+            size="medium"
+            allowFreeText={false}
             value={frequency}
-            onChange={(_, value) => setFrequency(value)}
-            onInputChange={(_, value) => setFrequency(value)}
+            onChange={setFrequency}
             disabled={disabled || isCommitted}
-            renderInput={(params) => (
-              <TextField {...params} label="Frequency" fullWidth />
-            )}
           />
         </Box>
         <Box sx={{ flex: "0 1 90px", minWidth: 80 }}>

@@ -7,6 +7,7 @@ import {
   getPrintSections,
   hasText,
 } from "../../utils/consultationSections";
+import { formatFrequency } from "../../utils/frequencyTerms";
 import "./print.css";
 
 const DASH = "—";
@@ -29,7 +30,7 @@ const DrugTable = ({ items }: { items: PrintDrug[] }) => (
           <tr key={idx}>
             <td>{i.drug}</td>
             <td>{i.dose || DASH}</td>
-            <td>{i.frequency || DASH}</td>
+            <td>{i.frequency ? formatFrequency(i.frequency) : DASH}</td>
             <td>{i.days ?? DASH}</td>
             {items.some((x) => hasText(x.notes)) && <td>{i.notes || ""}</td>}
           </tr>

@@ -200,6 +200,19 @@ describe("OutsidePrescriptionTab", () => {
     expect(within(table).getByDisplayValue("5")).toBeInTheDocument();
   });
 
+  test("frequency dropdown lists codes with their meaning; only the code stays in the field", () => {
+    render(<Harness />);
+    const freq = screen.getByLabelText("Frequency");
+    fireEvent.mouseDown(freq);
+    type(freq, "three");
+    const option = screen.getByRole("option", { name: /TDS/ });
+    expect(option).toHaveTextContent("Three times daily");
+
+    fireEvent.click(option);
+    expect((freq as HTMLInputElement).value).toBe("TDS");
+    expect(screen.queryByText("Three times daily")).not.toBeInTheDocument();
+  });
+
   test("states that the drugs are not billed and use no stock", () => {
     render(<Harness />);
     expect(screen.getByText(/not billed and do not use pharmacy stock/i)).toBeInTheDocument();
