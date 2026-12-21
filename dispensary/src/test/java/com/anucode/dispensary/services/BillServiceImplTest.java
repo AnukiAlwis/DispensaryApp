@@ -30,6 +30,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -197,6 +198,69 @@ class BillServiceImplTest {
         service.calculateBill(tenantId, userId, bill.getId());
 
         assertFalse(service.getBill(tenantId, bill.getId()).getIsStale());
+    }
+
+    // ------------------------------------------------------------ automatic recalculation
+
+    private void givenTheVisitHasThisBill() {
+        when(prescriptionRepository.findByVisitId(visit.getId())).thenReturn(Optional.of(prescription));
+        when(billRepository.findByPrescription_Id(prescription.getId())).thenReturn(Optional.of(bill));
+    }
+
+    @Test
+    void aCalculatedBillIsRecalculatedStraightAwayAndIsNoLongerStale() {
+        givenTheVisitHasThisBill();
+        service.calculateBill(tenantId, userId, bill.getId());
+        assertEquals(0, new BigDecimal("1500.00").compareTo(bill.getGrandTotal()));
+
+        // a medicine was added after calculation: the prescription now bills 800 of medicine
+        visit.setBillingInputsChangedAt(LocalDateTime.now());
+        when(billLineItemRepository.findByBillId(any())).thenReturn(List.of(medicineLine("800.00")));
+
+        assertTrue(service.recalculateIfAlreadyCalculated(visit.getId()));
+        assertEquals(0, new BigDecimal("1800.00").compareTo(bill.getGrandTotal()));
+        assertFalse(service.getBill(tenantId, bill.getId()).getIsStale());
+    }
+
+    @Test
+    void recalculationKeepsTheDiscounts() {
+        givenTheVisitHasThisBill();
+        bill.setDoctorDiscountPct(20);
+        service.calculateBill(tenantId, userId, bill.getId());
+
+        when(billLineItemRepository.findByBillId(any())).thenReturn(List.of(medicineLine("800.00")));
+        service.recalculateIfAlreadyCalculated(visit.getId());
+
+        assertEquals(20, bill.getDoctorDiscountPct());
+        assertEquals(0, new BigDecimal("800.00").compareTo(bill.getDoctorFeeFinal()));
+        assertEquals(0, new BigDecimal("1600.00").compareTo(bill.getGrandTotal()));
+    }
+
+    @Test
+    void aBillThatWasNeverCalculatedIsLeftAlone() {
+        givenTheVisitHasThisBill();
+
+        assertFalse(service.recalculateIfAlreadyCalculated(visit.getId()));
+        assertNull(bill.getCalculatedAt());
+        verify(billRepository, never()).save(any());
+    }
+
+    @Test
+    void paidOrVoidBillsAreNeverRecalculated() {
+        givenTheVisitHasThisBill();
+        for (Bill.Status status : List.of(Bill.Status.PAID, Bill.Status.VOID)) {
+            bill.setCalculatedAt(LocalDateTime.now().minusHours(1));
+            bill.setStatus(status);
+            assertFalse(service.recalculateIfAlreadyCalculated(visit.getId()));
+        }
+        verify(billRepository, never()).save(any());
+    }
+
+    @Test
+    void aVisitWithoutABillIsIgnored() {
+        when(prescriptionRepository.findByVisitId(visit.getId())).thenReturn(Optional.empty());
+
+        assertFalse(service.recalculateIfAlreadyCalculated(visit.getId()));
     }
 
     // ------------------------------------------------------------ discounts and the doctor fee

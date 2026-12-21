@@ -13,6 +13,13 @@ public interface BillService {
 
     BillResponseDto calculateBill(UUID tenantId, UUID currentUserId, UUID billId);
 
+    /**
+     * Recalculates the bill of this visit only if it was already calculated and is still DUE,
+     * so a change to the prescription or a priced treatment shows in the bill straight away.
+     * A bill never calculated, paid or void is left as it is. Returns true when it was recalculated.
+     */
+    boolean recalculateIfAlreadyCalculated(UUID visitId);
+
     BillResponseDto updateDiscounts(UUID tenantId, UUID currentUserId, UUID billId, BillDiscountUpdateDto dto);
 
     BillResponseDto updateStatus(UUID tenantId, UUID currentUserId, UUID billId, BillStatusUpdateDto dto);

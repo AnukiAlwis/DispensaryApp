@@ -18,6 +18,7 @@ import com.anucode.dispensary.repos.VisitInvestigationRepository;
 import com.anucode.dispensary.repos.VisitRepository;
 import com.anucode.dispensary.repos.VisitTreatmentRepository;
 import com.anucode.dispensary.services.VisitClinicalSectionService;
+import com.anucode.dispensary.services.BillService;
 import com.anucode.dispensary.services.VisitConsultationService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,19 +41,22 @@ public class VisitClinicalSectionServiceImpl implements VisitClinicalSectionServ
     private final VisitRepository visitRepository;
     private final VisitConsultationRepository consultationRepository;
     private final VisitConsultationService consultationService;
+    private final BillService billService;
 
     public VisitClinicalSectionServiceImpl(VisitInvestigationRepository investigationRepository,
                                            VisitTreatmentRepository treatmentRepository,
                                            OutsidePrescriptionItemRepository outsideRepository,
                                            VisitRepository visitRepository,
                                            VisitConsultationRepository consultationRepository,
-                                           VisitConsultationService consultationService) {
+                                           VisitConsultationService consultationService,
+                                           BillService billService) {
         this.investigationRepository = investigationRepository;
         this.treatmentRepository = treatmentRepository;
         this.outsideRepository = outsideRepository;
         this.visitRepository = visitRepository;
         this.consultationRepository = consultationRepository;
         this.consultationService = consultationService;
+        this.billService = billService;
     }
 
     // ---------------------------------------------------------------- investigations
@@ -196,9 +200,11 @@ public class VisitClinicalSectionServiceImpl implements VisitClinicalSectionServ
 
     // ---------------------------------------------------------------- helpers
 
+    /** Flags the change, then brings an already-calculated bill up to date straight away. */
     private void markBillingInputsChanged(Visit visit) {
         visit.setBillingInputsChangedAt(LocalDateTime.now());
         visitRepository.save(visit);
+        billService.recalculateIfAlreadyCalculated(visit.getId());
     }
 
     /** Positive fees only, scaled to 2 decimals and sorted, so two lists compare equal when the billed fees match. */

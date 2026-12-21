@@ -95,20 +95,34 @@ export default function ConsultsPage() {
   // The bill is read from the server: calculatedAt / isStale drive the three billing states and
   // survive reloads and other devices. Re-read it whenever something that can change it was saved.
   const billId = currentBill?.id;
-  const refreshBill = useCallback(async () => {
-    if (!billId) return;
-    try {
-      setCurrentBill(await billingService.getById(billId));
-    } catch {
-      // the shared client already reported the error
-    }
-  }, [billId]);
+  const lastCalculatedAt = useRef<string | null | undefined>(null);
+  lastCalculatedAt.current = currentBill?.calculatedAt;
+  /**
+   * Re-reads the bill. After a prescription or treatment change the server recalculates an
+   * already-calculated bill by itself; `changeLabel` names the change so the doctor is told plainly.
+   */
+  const refreshBill = useCallback(
+    async (changeLabel?: string) => {
+      if (!billId) return;
+      const before = lastCalculatedAt.current;
+      try {
+        const bill = await billingService.getById(billId);
+        setCurrentBill(bill);
+        if (changeLabel && before && bill.calculatedAt && bill.calculatedAt !== before && !bill.isStale) {
+          showSnackbar(`Bill updated to include the ${changeLabel}. Discounts were kept.`, { severity: "info" });
+        }
+      } catch {
+        // the shared client already reported the error
+      }
+    },
+    [billId]
+  );
 
   // Server-backed draft (text, discounts and the three lists): autosaved and restored from the database.
   const draft = useConsultationDraft(currentPrescription?.visitId ?? null, {
     // a treatment fee change can make the bill stale: ask the server again
     onSectionSaved: (section) => {
-      if (section === "treatments") void refreshBill();
+      if (section === "treatments") void refreshBill("treatment change");
     },
   });
 
@@ -287,7 +301,7 @@ export default function ConsultsPage() {
   // Adding a prescription item makes the server flag the bill as needing recalculation.
   const handleItemAdded = (item: PrescriptionItem) => {
     setPrescriptionItems((prev) => [...prev, item]);
-    void refreshBill();
+    void refreshBill("new medicine");
   };
 
   const handlePrescriptionChanged = () => {

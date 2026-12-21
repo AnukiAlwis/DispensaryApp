@@ -43,6 +43,7 @@ class VisitClinicalSectionServiceImplTest {
     @Mock VisitRepository visitRepository;
     @Mock VisitConsultationRepository consultationRepository;
     @Mock VisitConsultationService consultationService;
+    @Mock BillService billService;
 
     VisitClinicalSectionServiceImpl service;
 
@@ -61,7 +62,7 @@ class VisitClinicalSectionServiceImplTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         service = new VisitClinicalSectionServiceImpl(investigationRepository, treatmentRepository, outsideRepository,
-                visitRepository, consultationRepository, consultationService);
+                visitRepository, consultationRepository, consultationService, billService);
 
         Tenant tenant = new Tenant();
         tenant.setId(tenantId);
@@ -187,6 +188,8 @@ class VisitClinicalSectionServiceImplTest {
 
         assertNotNull(visit.getBillingInputsChangedAt());
         verify(visitRepository).save(visit);
+        // an already-calculated bill is brought up to date straight away
+        verify(billService).recalculateIfAlreadyCalculated(visitId);
     }
 
     @Test
@@ -216,6 +219,7 @@ class VisitClinicalSectionServiceImplTest {
 
         assertNull(visit.getBillingInputsChangedAt());
         verify(visitRepository, never()).save(any());
+        verify(billService, never()).recalculateIfAlreadyCalculated(any());
     }
 
     @Test
@@ -227,6 +231,7 @@ class VisitClinicalSectionServiceImplTest {
         service.replaceTreatments(tenantId, userId, visitId, update(List.of()));
         assertNull(visit.getBillingInputsChangedAt());
         verify(visitRepository, never()).save(any());
+        verify(billService, never()).recalculateIfAlreadyCalculated(any());
     }
 
     @Test

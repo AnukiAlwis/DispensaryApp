@@ -81,19 +81,23 @@ Each panel SHALL have a percentage field and quick-pick buttons, and values SHAL
 - **THEN** it is saved to the draft and restored on reload
 
 ### Requirement: Needs recalculation state
-If the prescription or a billed treatment changes after the bill was calculated, the panel SHALL show a warning strip with a Recalculate action and strike through the previous total.
+Once the bill has been calculated, a change to the prescription or to a billed treatment SHALL recalculate the bill automatically on the server (only while the bill is still due; paid and void bills are never recalculated), keeping the discounts, and the panel SHALL tell the doctor in plain words that the bill was updated. If the bill is still found out of date (for example the automatic recalculation failed, or the change came from somewhere that does not recalculate), the panel SHALL show a warning strip with a Recalculate action and strike through the previous total. The first calculation stays the doctor's deliberate step ("Confirm Prescription & Calculate Bill").
 
-#### Scenario: Prescription changed
-- **WHEN** an item is added, edited or removed after calculation
-- **THEN** a warning strip appears, the old total is struck through and Complete is disabled
+#### Scenario: Medicine added after calculation
+- **WHEN** a medicine is added after the bill was calculated
+- **THEN** the bill is recalculated straight away, the new total includes the medicine, the discounts are kept, the badge shows the new time, and a notice says "Bill updated to include the new medicine. Discounts were kept."
 
-#### Scenario: Treatment fee changed
+#### Scenario: Treatment fee changed after calculation
 - **WHEN** a priced treatment is added, removed or its fee changes after calculation
-- **THEN** a warning strip appears, the old total is struck through and Complete is disabled
+- **THEN** the bill is recalculated straight away and a notice says "Bill updated to include the treatment change. Discounts were kept."
 
-#### Scenario: Recalculate
-- **WHEN** the doctor clicks Recalculate
-- **THEN** the bill is recalculated, the strip disappears and the badge shows the new time
+#### Scenario: Bill not yet calculated
+- **WHEN** a medicine or treatment is added before the first calculation
+- **THEN** the bill is not calculated automatically; the doctor still uses "Confirm Prescription & Calculate Bill"
+
+#### Scenario: Still out of date
+- **WHEN** the bill is out of date after a change
+- **THEN** a warning strip appears, the old total is struck through, Complete is disabled, and Recalculate brings it up to date
 
 #### Scenario: Survives reload
 - **WHEN** the page is reloaded while the bill is stale

@@ -43,7 +43,7 @@ Treatments with a fee greater than zero SHALL be included in the bill as a treat
 
 #### Scenario: Changing a fee marks the bill stale
 - **WHEN** a treatment fee is added, changed, or a priced treatment is added or removed after the bill was calculated
-- **THEN** the bill is flagged as needing recalculation
+- **THEN** the bill is flagged as changed and, if it was already calculated and is still due, recalculated straight away
 
 #### Scenario: Editing notes does not mark the bill stale
 - **WHEN** only a treatment's notes change

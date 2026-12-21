@@ -264,6 +264,23 @@ public class BillServiceImpl implements BillService {
     }
 
     @Override
+    public boolean recalculateIfAlreadyCalculated(UUID visitId) {
+        Bill bill = prescriptionRepository.findByVisitId(visitId)
+                .flatMap(prescription -> billRepository.findByPrescription_Id(prescription.getId()))
+                .orElse(null);
+        if (bill == null || bill.getCalculatedAt() == null || bill.getStatus() != Bill.Status.DUE) {
+            return false;
+        }
+        createOrRefreshLineItemsFromDispense(bill);
+        recomputeTotals(bill, sumLineItems(bill));
+        LocalDateTime now = LocalDateTime.now();
+        bill.setCalculatedAt(now);
+        bill.setUpdatedAt(now);
+        billRepository.save(bill);
+        return true;
+    }
+
+    @Override
     public BillResponseDto updateDiscounts(UUID tenantId, UUID currentUserId, UUID billId, BillDiscountUpdateDto dto) {
         Bill bill = billRepository.findById(billId)
                 .orElseThrow(() -> new NotFoundException("Bill not found"));
