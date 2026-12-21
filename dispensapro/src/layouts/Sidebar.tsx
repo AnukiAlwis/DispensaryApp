@@ -1,3 +1,4 @@
+import type React from "react";
 import {
   Drawer,
   List,
@@ -18,6 +19,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FrontHandIcon from "@mui/icons-material/FrontHand";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
 import CheckInDialog from "../features/visits/components/CheckInDialog";
@@ -50,7 +52,16 @@ export default function Sidebar({ isMobile, open, onToggle }: SidebarProps) {
   const canAccessPharmacy = canViewPharmacy && canManagePharmacy;
   const handleTogglePharmacy = () => setOpenPharmacy((prev) => !prev);
 
-  const navLinks = [
+  const navLinks: {
+    label: string;
+    path?: string;
+    icon: React.ReactElement;
+    permission?: string;
+    /** Shown when the user has any of these. */
+    permissions?: string[];
+    children?: { label: string; path: string; permission: string }[];
+  }[] = [
+    { label: "Dashboard", path: "/dashboard", icon: <DashboardOutlinedIcon />, permissions: ["DASHBOARD_DOCTOR_VIEW", "DASHBOARD_OWNER_VIEW"] },
     { label: "Patients", path: "/patients", icon: <PeopleIcon />, permission: "PATIENT_VIEW" },
     {
       label: "Pharmacy",
@@ -92,11 +103,11 @@ export default function Sidebar({ isMobile, open, onToggle }: SidebarProps) {
           if (!link.children) {
             const isActive = location.pathname === link.path;
             return (
-              <Can key={link.path} permission={link.permission}>
+              <Can key={link.path} permission={link.permission} permissions={link.permissions}>
                 <ListItem disablePadding sx={{ mb: 0.5 }}>
                   <ListItemButton
                     component={Link}
-                    to={link.path}
+                    to={link.path ?? "/"}
                     selected={isActive}
                     onClick={() => isMobile && onToggle()}
                     sx={{

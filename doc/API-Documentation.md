@@ -2090,6 +2090,62 @@ Responses: `200` with the term; `409` if another word in the same list already h
 
 ---
 
+## Dashboards API
+
+Read-only figures for the Dashboard page. **My day** (`/dashboard/doctor/*`) always uses the signed-in doctor and never takes a doctor id. **Clinic** (`/dashboard/owner/*`) covers the whole clinic. Every figure is limited to the caller's clinic. Users without the permission get `403`; an unknown `period` or `status` gets `400`.
+
+**Required Permission:** `DASHBOARD_DOCTOR_VIEW` for `/dashboard/doctor/*`, `DASHBOARD_OWNER_VIEW` for `/dashboard/owner/*`
+
+### Periods
+`period` is `today` (default), `this-week`, `this-month` or `last-month`. Weeks start on Monday. Today, This week and This month run up to now and are compared with the same part of the period before, up to the same time (This month on the 15th at 11:00 is compared with the 1st 00:00 to the 15th 11:00 of last month; when last month has no such day, all of last month is used). Last month is compared with the whole month before it. Times use the server's zone, or `app.timezone` when set.
+
+Every period-based response has a `period` object; build date labels from it:
+```json
+"period": {
+  "period": "THIS_MONTH",
+  "from": "2026-12-01T00:00:00", "to": "2026-12-15T11:00:00",
+  "previousFrom": "2026-11-01T00:00:00", "previousTo": "2026-11-15T11:00:00",
+  "runsToNow": true, "now": "2026-12-15T11:00:00"
+}
+```
+Ranges include `from` and exclude `to`. A comparison is `{ "change": "UP" | "DOWN" | "SAME" | "NEW" | "NONE", "percent": 12, "difference": 1500 }`: `NEW` when the compared value was 0, `NONE` when both are 0 (show nothing). An average is `{ "minutes": 21.4, "count": 486 }` (`minutes` is `null` when `count` is 0).
+
+### Figure definitions
+- **Revenue**: grand total of PAID bills, dated by the bill's creation time. Unpaid (DUE) and VOID bills are not counted.
+- **Revenue split**: doctor fees, medicine and treatments after their discounts; adds up to revenue.
+- **Discounts given**: doctor fee, medicine and treatment discounts on paid bills.
+- **Fees earned** (My day): the doctor fee after discount on the doctor's paid bills.
+- **Average bill**: revenue divided by the number of paid bills.
+- **Patients seen**: queue entries marked SERVED in the period.
+- **Waiting time**: check-in to consultation start. **Consultation time**: consultation start to served. Entries missing either time are left out.
+- **New patient**: their first served visit at this clinic is in the period; everyone else is returning.
+- **Unpaid**: DUE bills created in the period that have an amount (never-calculated bills are not money owed yet).
+- **No-shows**: queue entries with status NO_SHOW booked for a day in the period.
+
+### My day
+| Endpoint | Returns |
+|---|---|
+| **GET** `/dashboard/doctor/queue` | Right now, whatever the period: `waiting`, `longestWaitMinutes`, `next` (earliest check-in: `queueId`, `queueNumber`, `patientName`, `minutes` waited) and `inConsultation` (minutes since the consultation started) |
+| **GET** `/dashboard/doctor/activity?period=` | `patientsSeen`, `patientsSeenChange`, `consultation` (average) |
+| **GET** `/dashboard/doctor/money?period=` | `feesEarned`, `feesEarnedChange`, `discountsGiven`, `paidBills` |
+| **GET** `/dashboard/doctor/unfinished` | `items`, oldest first: `kind` (`CONSULTATION_NOT_COMPLETED` or `BILL_NOT_CALCULATED`), `visitId`, `patientId`, `patientName`, `since` (visit opened), `inConsultationNow` |
+| **GET** `/dashboard/doctor/clinical?period=` | `topDiagnoses` (top 5 working-diagnosis entries of completed consultations, split on `,` `;` and new lines, case-insensitive), `completedConsultations`, `patientsSeen`, `newPatients`, `returningPatients` |
+| **GET** `/dashboard/doctor/visits?period=&page=0&size=10` | The doctor's patients seen (records page) |
+| **GET** `/dashboard/doctor/bills?period=&page=0&size=10` | The doctor's paid bills (records page) |
+
+### Clinic
+| Endpoint | Returns |
+|---|---|
+| **GET** `/dashboard/owner/money?period=` | `revenue`, `revenueChange`, `split` (`doctorFees`, `medicine`, `treatments`), `discountsGiven`, `paidBills`, `averageBill`, `unpaidTotal`, `unpaidBills` |
+| **GET** `/dashboard/owner/revenue-series?period=` | `bucket` (`HOUR` for today, otherwise `DAY`) and `points` (`date`, `hour`, `current`, `previous`; `previous` is `null` where the compared period has no such day) |
+| **GET** `/dashboard/owner/flow?period=` | `patientsSeen`, `patientsSeenChange`, `newPatients`, `returningPatients`, `waiting`, `waitingChange` (`difference` in minutes), `noShows`, `patientsPerBucket`, `checkInsByHour` (24 counts) |
+| **GET** `/dashboard/owner/doctors?period=` | `rows` (one per doctor who saw patients or had paid bills, sorted by revenue) and `totals` (averages across all patients) |
+| **GET** `/dashboard/owner/bills?period=&status=paid&page=0&size=10` | Paid (`status=paid`, default) or unpaid (`status=unpaid`) bills |
+| **GET** `/dashboard/owner/visits?period=&doctorId=&page=0&size=10` | Patients seen, optionally for one doctor |
+| **GET** `/dashboard/owner/no-shows?period=&page=0&size=10` | No-shows |
+
+A records page is `{ "period": {...}, "total": 412, "sum": 1250000, "page": 0, "size": 10, "items": [...] }`, newest first; `total` and `sum` cover all records, `sum` is `null` for visits. `size` is at most 100.
+
 ## Authentication and Authorization
 
 ### Authentication Endpoints
@@ -2273,3 +2329,5 @@ This documentation has been updated to reflect the actual API implementation. Ke
 - Added missing endpoints that exist in implementation but were not documented
 - Added the Clinical Terms API (`/clinical-terms`) and the `CLINICAL_TERMS_MANAGE` permission
 - Requests refused by a permission check now return `403` instead of `500`
+- Added the Dashboards API (`/dashboard/doctor/*`, `/dashboard/owner/*`).
+- The top summary bar's charity (`/summary/today`) now also includes treatment discounts.

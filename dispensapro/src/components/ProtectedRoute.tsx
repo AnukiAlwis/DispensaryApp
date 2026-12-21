@@ -10,6 +10,8 @@ import { setUserDetails } from '../store/userSlice';
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredPermission?: string;
+  /** The user needs at least one of these permissions. */
+  anyPermission?: string[];
 }
 
 const mapUserDtoToUserDetails = (user: UserDto) => ({
@@ -27,7 +29,7 @@ const mapUserDtoToUserDetails = (user: UserDto) => ({
   updatedAt: user.updatedAt,
 });
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission }) => {
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission, anyPermission }) => {
   const dispatch = useDispatch();
   const token = getTokenFromStore();
   const userDetails = useSelector((state: RootState) => state.user.userDetails);
@@ -90,6 +92,13 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
   if (requiredPermission && userDetails) {
     const hasPermission = userDetails.permissions?.includes(requiredPermission);
     if (!hasPermission) {
+      return <Navigate to="/access-denied" replace />;
+    }
+  }
+
+  if (anyPermission && anyPermission.length > 0 && userDetails) {
+    const hasAny = anyPermission.some((permission) => userDetails.permissions?.includes(permission));
+    if (!hasAny) {
       return <Navigate to="/access-denied" replace />;
     }
   }

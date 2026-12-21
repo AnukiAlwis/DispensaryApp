@@ -6,6 +6,7 @@ import HealingOutlinedIcon from "@mui/icons-material/HealingOutlined";
 import MedicationOutlinedIcon from "@mui/icons-material/MedicationOutlined";
 import LocalPharmacyOutlinedIcon from "@mui/icons-material/LocalPharmacyOutlined";
 import { useSelector, useDispatch } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import { RootState } from "../../../store";
 import { startSession, clearSession } from "../../../store/consultationSlice";
 import { getUserIdFromToken } from "../../../utils/auth";
@@ -80,6 +81,10 @@ export default function ConsultsPage() {
   const [clinicName, setClinicName] = useState<string | null>(null);
 
   const isResumingRef = useRef(false);
+  // ?start=<queueId> from the Dashboard's "Start consultation" button
+  const [searchParams, setSearchParams] = useSearchParams();
+  const startQueueId = searchParams.get("start");
+  const startHandledRef = useRef(false);
   const lastFetchedIdRef = useRef<string | null>(null);
 
   const {
@@ -299,6 +304,38 @@ export default function ConsultsPage() {
   };
 
   // Adding a prescription item makes the server flag the bill as needing recalculation.
+  // Start the consultation the Dashboard asked for. The request is decided once, as soon as the
+  // queue has loaded and any resume has finished: it is never kept for later, so finishing another
+  // consultation can't start this one without the doctor asking.
+  useEffect(() => {
+    if (!startQueueId || startHandledRef.current) return;
+    if (isResuming || isQueueLoading || lastFetchedIdRef.current !== doctorId) return;
+    startHandledRef.current = true;
+    const clearParam = () => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("start");
+      setSearchParams(next, { replace: true });
+    };
+    const queue = queues.find((q) => q.id === startQueueId);
+    if (!canCreateConsult) {
+      clearParam();
+      return;
+    }
+    if (status !== "idle" || queues.some((q) => q.status === "IN_PROGRESS")) {
+      showSnackbar("Finish the current consultation first, then start the next patient.", { severity: "info" });
+      clearParam();
+      return;
+    }
+    if (!queue || queue.status !== "CHECKED_IN_WAITING") {
+      showSnackbar("That patient is no longer waiting. Pick the next patient from the queue.", { severity: "info" });
+      clearParam();
+      return;
+    }
+    clearParam();
+    void handleStartConsultation(queue);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startQueueId, status, isResuming, isQueueLoading, queues, doctorId, canCreateConsult]);
+
   const handleItemAdded = (item: PrescriptionItem) => {
     setPrescriptionItems((prev) => [...prev, item]);
     void refreshBill("new medicine");

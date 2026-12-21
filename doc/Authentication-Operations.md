@@ -287,6 +287,15 @@ and restart the backend. Starter words the clinic does not have yet are added; w
 
 **Permission:** `CLINICAL_TERMS_MANAGE` (Settings page and quick add) is granted to the DOCTOR and ADMIN system roles once, when the permission is first created at startup. If an administrator later removes it from a role, it is not added back.
 
+## Dashboard Roles
+
+- **DOCTOR** gets `DASHBOARD_DOCTOR_VIEW` (the My day tab: only their own patients, fees and discounts).
+- **OWNER** is a system role with `DASHBOARD_OWNER_VIEW` (the Clinic tab: the whole clinic's money, patient flow and doctor performance). ADMIN does not get it.
+- A doctor who owns the clinic holds both roles: add OWNER to their roles in user management. They see both tabs, My day first.
+- The demo user `owner` / `password123` (OWNER only) is seeded for HMA001.
+- Both permissions are granted to their roles once, when the permission is first created. If an administrator removes one from a role, a restart does not add it back. Users sign in again to pick up a change.
+- Users with either permission land on the Dashboard after signing in; everyone else keeps the Patients page.
+
 ## Contact Information
 
 For authentication-related issues that cannot be resolved using this guide:

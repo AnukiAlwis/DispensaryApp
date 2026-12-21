@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import AppLayout from "../src/layouts/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -11,6 +11,8 @@ import DistributorsPage from "./features/pharmacy/pages/DistributorsPage";
 import SupplyManagementPage from "./features/pharmacy/pages/SupplyManagementPage";
 import PrescriptionDispensingPage from "./features/dispensing/pages/PrescriptionDispensingPage";
 import SettingsPage from "./features/settings/pages/SettingsPage";
+import DashboardPage from "./features/dashboard/pages/DashboardPage";
+import HomeRedirect from "./features/dashboard/pages/HomeRedirect";
 
 // Auth pages
 import LoginPage from "./pages/LoginPage";
@@ -33,7 +35,8 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ), // Protected layout with sidebar + top summary
     children: [
-      { index: true, element: <Navigate to="/patients" replace /> }, // default redirect
+      { index: true, element: <HomeRedirect /> }, // Dashboard for doctors and owners, Patients for everyone else
+      { path: "dashboard", element: <ProtectedRoute anyPermission={["DASHBOARD_DOCTOR_VIEW", "DASHBOARD_OWNER_VIEW"]}><DashboardPage /></ProtectedRoute> },
       { path: "patients", element: <ProtectedRoute requiredPermission="PATIENT_VIEW"><PatientsPage /></ProtectedRoute> },
       { path: "visits", element: <ProtectedRoute requiredPermission="VISIT_VIEW"><VisitsPage /></ProtectedRoute> },
       { path: "consults", element: <ProtectedRoute requiredPermission="CONSULT_VIEW"><ConsultsPage /></ProtectedRoute> },

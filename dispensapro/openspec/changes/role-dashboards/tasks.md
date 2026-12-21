@@ -17,42 +17,42 @@
 
 ## 3. Backend: doctor endpoints
 
-- [ ] 3.1 Projections/queries for the current doctor (queue now, served entries, paid bills, active consultations, uncalculated bills, completed consultations with diagnosis, first served time per patient)
-- [ ] 3.2 `DashboardController` doctor endpoints: `queue`, `activity`, `money`, `unfinished`, `clinical`, `visits` (drill-down), all `DASHBOARD_DOCTOR_VIEW`, current user only
-- [ ] 3.3 Tests: only own data across two doctors; tenant isolation; 403 without permission
+- [x] 3.1 Projections/queries for the current doctor (queue now, served entries, paid bills, active consultations, uncalculated bills, completed consultations with diagnosis, first served time per patient)
+- [x] 3.2 `DashboardController` doctor endpoints: `queue`, `activity`, `money`, `unfinished`, `clinical`, `visits` (drill-down), all `DASHBOARD_DOCTOR_VIEW`, current user only
+- [x] 3.3 Tests: only own data across two doctors; tenant isolation; 403 without permission
 
 ## 4. Backend: owner endpoints
 
-- [ ] 4.1 `money`, `revenue-series` (hourly/daily with previous series), `flow` (patients per day/hour, new/returning, waiting, no-shows, busy hours), `doctors` (per-doctor table with totals)
-- [ ] 4.2 Drill-downs: paid bills, unpaid bills, visits (optionally per doctor), no-shows
-- [ ] 4.3 Tests: whole-clinic totals, per-doctor rows and totals, doctors without activity omitted, unpaid excluded from revenue, tenant isolation, 403
-- [ ] 4.4 Top summary bar: include treatment discounts in "charity" (`sumCharityByDoctorAndDate`), with a test
+- [x] 4.1 `money`, `revenue-series` (hourly/daily with previous series), `flow` (patients per day/hour, new/returning, waiting, no-shows, busy hours), `doctors` (per-doctor table with totals)
+- [x] 4.2 Drill-downs: paid bills, unpaid bills, visits (optionally per doctor), no-shows
+- [x] 4.3 Tests: whole-clinic totals, per-doctor rows and totals, doctors without activity omitted, unpaid excluded from revenue, tenant isolation, 403
+- [x] 4.4 Top summary bar: include treatment discounts in "charity" (`sumCharityByDoctorAndDate`), with a test
 
 ## 5. Frontend: foundation
 
-- [ ] 5.1 Add `@mui/x-charts` (version compatible with MUI v7)
-- [ ] 5.2 `features/dashboard` types, `dashboardService` (suppressSnackbar), `useDashboardCard` (React Query, 60 s refresh for Today, refetch on focus)
-- [ ] 5.3 `ProtectedRoute` `anyPermission` prop; `/dashboard` route; sidebar item gated by either permission; `HomeRedirect` landing
-- [ ] 5.4 `DashboardPage`: tabs by permission (My day first), scope line, period selector showing the exact dates with its info icon, tab and period in the URL
-- [ ] 5.5 Shared `StatCard` (value, comparison chip naming the compared dates, info tooltip, "average of n" note, click), card loading/empty/error-with-Retry states, drill-down drawer (full screen on phones), `definitions.ts`
+- [x] 5.1 Add `@mui/x-charts` (version compatible with MUI v7)
+- [x] 5.2 `features/dashboard` types, `dashboardService` (suppressSnackbar), `useDashboardCard` (React Query, 60 s refresh for Today, refetch on focus)
+- [x] 5.3 `ProtectedRoute` `anyPermission` prop; `/dashboard` route; sidebar item gated by either permission; `HomeRedirect` landing
+- [x] 5.4 `DashboardPage`: tabs by permission (My day first), scope line, period selector showing the exact dates with its info icon, tab and period in the URL
+- [x] 5.5 Shared `StatCard` (value, comparison chip naming the compared dates, info tooltip, "average of n" note, click), card loading/empty/error-with-Retry states, drill-down drawer (full screen on phones), `definitions.ts`
 
 ## 6. Frontend: My day
 
-- [ ] 6.1 Queue now card (waiting, longest wait, next patient with Start consultation; Resume when in progress)
-- [ ] 6.2 Activity and My money cards
-- [ ] 6.3 Unfinished work list ("All caught up" when empty)
-- [ ] 6.4 Clinical card (top 5 diagnoses, new vs returning)
+- [x] 6.1 Queue now card (waiting, longest wait, next patient with Start consultation; Resume when in progress)
+- [x] 6.2 Activity and My money cards
+- [x] 6.3 Unfinished work list ("All caught up" when empty)
+- [x] 6.4 Clinical card (top 5 diagnoses, new vs returning)
 
 ## 7. Frontend: Clinic
 
-- [ ] 7.1 Money card with split and unpaid figure; revenue chart with previous-period line
-- [ ] 7.2 Patient flow card, patients chart, busy-hours strip
-- [ ] 7.3 Doctor performance table (sortable, totals row, row opens visits)
+- [x] 7.1 Money card with split and unpaid figure; revenue chart with previous-period line
+- [x] 7.2 Patient flow card, patients chart, busy-hours strip
+- [x] 7.3 Doctor performance table (sortable, totals row, row opens visits)
 
 ## 8. Tests, docs, checks
 
-- [ ] 8.1 Component tests: tabs per permission, period in URL kept across tabs, comparison chip states, card error does not block others, empty states, Start consultation navigation
-- [ ] 8.2 Docs: dashboard endpoints in `doc/API-Documentation.md`; OWNER role and giving a doctor both roles in `doc/Authentication-Operations.md`
+- [x] 8.1 Component tests: tabs per permission, period in URL kept across tabs, comparison chip states, card error does not block others, empty states, Start consultation navigation
+- [x] 8.2 Docs: dashboard endpoints in `doc/API-Documentation.md`; OWNER role and giving a doctor both roles in `doc/Authentication-Operations.md`
 - [ ] 8.3 Manual: doctor, owner and doctor-owner see the right tabs; nurse sees none; figures match a hand count for one day
 - [ ] 8.4 Manual: phone width (390 px) for both tabs
 - [ ] 8.5 Manual: read every figure and comparison; each one says what was counted and over which dates, in plain words

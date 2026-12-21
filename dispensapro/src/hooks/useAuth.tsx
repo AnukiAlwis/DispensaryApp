@@ -6,6 +6,7 @@ import { getTokenFromStore } from '../utils/auth';
 import { logout as logoutApi } from '../services/authApiService';
 import { clearUserDetails } from '../store/userSlice';
 import { clearCredentials } from '../store/authSlice';
+import { queryClient } from '../queryClient';
 
 export function useAuth() {
   const navigate = useNavigate();
@@ -23,6 +24,8 @@ export function useAuth() {
       }
     }
     clearTokens();
+    // Drop cached data (dashboards and other queries) so the next user never sees this user's figures.
+    queryClient.clear();
     dispatch(clearCredentials());
     dispatch(clearUserDetails());
     navigate('/login');

@@ -60,6 +60,7 @@ The frontend keeps the matching tooltip texts in `features/dashboard/definitions
 
 ### Charts: `@mui/x-charts`
 Line chart (revenue and patients over time, with a faint previous-period series), bars for the split, and a heat strip for busy hours (a styled 24-cell row; no chart needed).
+Version 7 (`^7.29.1`) is used: it supports MUI v7, while v8's type files need TypeScript 5 and this app is on TypeScript 4.9.
 *Why*: it renders with the app's MUI theme and typography, so there's no second design language; it's maintained by the MUI team. Check the version matches MUI v7 when installing.
 *Alternative*: Recharts. Mature and small, but needs manual theming to match.
 
