@@ -42,7 +42,7 @@ Local ports: frontend `http://localhost:3005`, API `http://localhost:8080`, H2 c
 ## Backend architecture
 
 - Layers: `controllers` → `services` (interfaces) + `services/serviceImpl` → `repos` (Spring Data JPA) → `entities`. `dtos` are separate request/response classes; `exception/GlobalExceptionHandler` maps the many custom exceptions to HTTP responses.
-- **Database is H2 in file mode** (`dispensary/data/dispensary.mv.db`, `MODE=MYSQL`) with `spring.jpa.hibernate.ddl-auto=update`. There is **no migration tool**: schema changes are made by editing entities, and Hibernate adds tables/columns on startup. The `.mv.db` file is committed to git and changes whenever the backend runs; do not stage it by accident.
+- **Database is H2 in file mode** (`dispensary/data/dispensary.mv.db`, `MODE=MYSQL`) with `spring.jpa.hibernate.ddl-auto=update`. There is **no migration tool**: schema changes are made by editing entities, and Hibernate adds tables/columns on startup. The database files in `dispensary/data/` are git-ignored (untracked since 2026-12-21, after a `git stash` reset the live data). A fresh clone has no database; the backend creates it and DataInitializer seeds it on first start.
 - `config/DataInitializer` is a `CommandLineRunner` that runs on **every** startup and idempotently seeds the `HMA001` tenant, system roles/permissions and demo users (`doctor`, `nurse`, `pharmacist`, `admin`, password `password123`). The `app.data.initialize` property is not actually read.
 - **Multi-tenancy and auth** span several files and must be understood together:
   - `filters/JwtAuthenticationFilter` validates the Bearer token and sets `TenantContext` (tenant id + current user id) from the JWT claims.
