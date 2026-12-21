@@ -5,7 +5,7 @@ The system SHALL offer word suggestions while typing in Presenting complaint and
 
 #### Scenario: Symptoms in the presenting complaint
 - **WHEN** the doctor types "he" in Presenting complaint
-- **THEN** a list of matching symptoms such as "Headache" appears below the cursor's entry
+- **THEN** a list headed "Symptoms" with matching symptoms such as "Headache" appears just below the line being typed, with the typed letters in bold and the first item highlighted
 
 #### Scenario: Diseases in the working diagnosis
 - **WHEN** the doctor types "diab" in Working diagnosis
@@ -20,7 +20,7 @@ The system SHALL offer word suggestions while typing in Presenting complaint and
 - **THEN** no suggestion list appears
 
 ### Requirement: The typed entry drives the suggestions
-Suggestions SHALL match the entry currently being typed: the text between the last comma, semicolon or line break before the cursor and the cursor, ignoring leading spaces. The list SHALL open once the entry has at least one letter.
+Suggestions SHALL match the entry currently being typed: the text between the last comma, semicolon or line break before the cursor and the cursor, ignoring leading spaces. The list SHALL open once the entry has at least 2 characters, and SHALL close when a comma, semicolon or line break is typed.
 
 #### Scenario: Second entry in the same box
 - **WHEN** the box contains "Headache, fa" with the cursor at the end
@@ -30,8 +30,8 @@ Suggestions SHALL match the entry currently being typed: the text between the la
 - **WHEN** the doctor presses Enter for a new line and types "vo"
 - **THEN** suggestions match "vo" (for example "Vomiting")
 
-#### Scenario: Empty entry
-- **WHEN** the entry before the cursor is empty (for example right after a comma)
+#### Scenario: Empty or one-letter entry
+- **WHEN** the entry before the cursor is empty (for example right after a comma) or has only one character
 - **THEN** no list is shown
 
 ### Requirement: Matching and ordering
@@ -86,12 +86,20 @@ The suggestion list SHALL be usable without a mouse: Down and Up move the highli
 - **WHEN** the list is open and the doctor presses Escape
 - **THEN** the list closes and the text is unchanged
 
+#### Scenario: Enter after a fully typed word
+- **WHEN** the doctor has typed "Hypertension" in full and the list shows "Hypertension" highlighted
+- **THEN** Enter adds a line break (nothing is picked again)
+
 #### Scenario: Enter with no list
 - **WHEN** no list is open and the doctor presses Enter
 - **THEN** a line break is added as before
 
 ### Requirement: Quick add of a missing word
-When the typed entry has at least 2 characters and does not exactly match a word in the list (ignoring case and surrounding spaces), users with `CLINICAL_TERMS_MANAGE` SHALL see an option "Add '<entry>' to Symptoms" (or Diseases, by box) at the end of the list. Choosing it SHALL add the entry to the clinic's list, keep the text in the box, and close the list.
+When the typed entry has at least 3 characters and does not exactly match a word in the list (ignoring case and surrounding spaces), users with `CLINICAL_TERMS_MANAGE` SHALL see an option "Add '<entry>' to Symptoms" (or Diseases, by box) as the last row of the list, after a divider. When there are no matching words that row SHALL NOT be highlighted, so Enter still adds a line break; the doctor reaches it with Down or a click. Choosing it SHALL add the entry to the clinic's list, show the confirmation "Added to Symptoms" (or Diseases), keep the text in the box, and close the list.
+
+#### Scenario: Enter still starts a new line
+- **WHEN** a doctor types "Asthma since childhood" (not in the list) in History Summary and presses Enter
+- **THEN** a line break is added and nothing is added to the list
 
 #### Scenario: Add a new symptom
 - **WHEN** a doctor types "Red spots on arms" in Presenting complaint and chooses "Add 'Red spots on arms' to Symptoms"

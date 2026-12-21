@@ -2,6 +2,8 @@ package com.anucode.dispensary.config;
 
 import com.anucode.dispensary.entities.*;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.security.Permissions;
+import com.anucode.dispensary.services.ClinicalTermSeeder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +27,7 @@ public class DataInitializer implements CommandLineRunner {
     private final PermissionRepository permissionRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ClinicalTermSeeder clinicalTermSeeder;
 
     @Override
     @Transactional
@@ -32,9 +36,17 @@ public class DataInitializer implements CommandLineRunner {
         
         // Seed permissions
         seedPermissions();
+        boolean clinicalTermsPermissionIsNew = createPermissionIfNotExists(
+                Permissions.CLINICAL_TERMS_MANAGE, "Manage the clinical term lists (symptoms and diseases)");
         
         // Seed system roles
         seedSystemRoles();
+
+        // Existing roles are never re-synced, so a new permission is granted once, when it is first created.
+        // A later removal by an administrator is therefore respected.
+        if (clinicalTermsPermissionIsNew) {
+            grantToSystemRoles(Permissions.CLINICAL_TERMS_MANAGE, "DOCTOR", "ADMIN");
+        }
         
         // Migrate existing users from old role column to new user_role table
         migrateExistingUsers();
@@ -49,6 +61,9 @@ public class DataInitializer implements CommandLineRunner {
         createUser(tenant, "admin", "Admin User", "ADMIN", "password123");
         createUser(tenant, "receptionist", "Alice Brown", "RECEPTIONIST", "password123");
         
+        // Every clinic receives the starter clinical-term lists once.
+        tenantRepository.findAll().forEach(clinicalTermSeeder::seedIfNeeded);
+
         log.info("Test data initialization complete");
     }
 
@@ -195,7 +210,23 @@ public class DataInitializer implements CommandLineRunner {
         log.info("System roles seeded successfully");
     }
 
-    private void createPermissionIfNotExists(String code, String description) {
+    private void grantToSystemRoles(String permissionCode, String... roleNames) {
+        permissionRepository.findByCode(permissionCode).ifPresent(permission -> {
+            for (String roleName : roleNames) {
+                roleRepository.findByNameAndTenantIsNull(roleName).ifPresent(role -> {
+                    Set<Permission> permissions = new HashSet<>(role.getPermissions());
+                    if (permissions.add(permission)) {
+                        role.setPermissions(permissions);
+                        roleRepository.save(role);
+                        log.info("Granted {} to system role {}", permissionCode, roleName);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Creates the permission when missing; returns true if it was created now. */
+    private boolean createPermissionIfNotExists(String code, String description) {
         if (permissionRepository.findByCode(code).isEmpty()) {
             Permission permission = Permission.builder()
                     .code(code)
@@ -203,7 +234,9 @@ public class DataInitializer implements CommandLineRunner {
                     .build();
             permissionRepository.save(permission);
             log.info("Created permission: {}", code);
+            return true;
         }
+        return false;
     }
 
     private Role createSystemRoleIfNotExists(String name, Set<String> permissionCodes) {

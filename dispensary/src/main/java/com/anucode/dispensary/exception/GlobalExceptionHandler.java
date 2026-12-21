@@ -138,6 +138,13 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST); // 400
     }
 
+    @ExceptionHandler(ClinicalTermAlreadyExistsException.class)
+    public ResponseEntity<Map<String, String>> handleClinicalTermAlreadyExists(ClinicalTermAlreadyExistsException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT); // 409
+    }
+
     @ExceptionHandler(DuplicateQueueEntryException.class)
     public ResponseEntity<Map<String, String>> handleDuplicateQueueEntry(DuplicateQueueEntryException ex) {
         Map<String, String> error = new HashMap<>();
@@ -183,6 +190,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .header("X-Conflict-Message", ex.getMessage())
                 .body(ex.getCurrentPatient());
+    }
+
+    // @PreAuthorize refusals: 403, not the generic 500 below
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, String>> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", "You do not have permission to do this");
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
     }
 
     // Generic Fallback

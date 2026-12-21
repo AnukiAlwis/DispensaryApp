@@ -19,7 +19,7 @@ The clinical text boxes were already built on one shared component (`ClinicalTex
 - **Quick add from the box**: when the typed entry is not in the list, the suggestion list offers "Add '…' to Symptoms" (or Diseases), so a doctor can grow the list without leaving the consultation.
 - **Per-clinic word lists**: each tenant has its own Symptoms list and Diseases list. A word added by one doctor is suggested to every doctor in that clinic and never to other clinics.
 - **Starter list**: each clinic's lists start from a starter list approved by the doctor. It is loaded once per clinic; words a clinic later deletes are not brought back.
-- **New Settings page** (new side-menu item) with a **Clinical terms** section where doctors and admins can view, search, add, edit and delete words in both lists, and add many words at once by pasting one per line.
+- **New Settings page** (new side-menu item) with a **Clinical terms** section where doctors and admins can view, search, add, edit and delete words in both lists, and add many words at once by pasting them separated by commas or new lines.
 - **New permission** `CLINICAL_TERMS_MANAGE` for the Settings page and quick add, granted to the doctor and admin roles.
 
 ## Non-goals

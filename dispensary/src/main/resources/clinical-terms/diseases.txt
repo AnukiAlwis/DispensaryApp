@@ -1,0 +1,34 @@
+# Starter list: DISEASES (one per line; blank lines and lines starting with # are ignored).
+# SAMPLE ONLY: replace with the doctor-approved list. Each clinic receives this list once.
+Acute gastroenteritis
+Acute pharyngitis
+Allergic rhinitis
+Anaemia
+Asthma
+Bronchitis
+Chronic kidney disease
+Common cold
+Conjunctivitis
+COPD
+Dengue fever
+Dermatitis
+Gastritis
+Gastro-oesophageal reflux disease
+Gout
+Hyperlipidaemia
+Hypertension
+Hyperthyroidism
+Hypothyroidism
+Influenza
+Ischaemic heart disease
+Migraine
+Osteoarthritis
+Otitis media
+Pneumonia
+Rheumatoid arthritis
+Sinusitis
+Tonsillitis
+Type 1 diabetes mellitus
+Type 2 diabetes mellitus
+Urinary tract infection
+Viral fever

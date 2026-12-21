@@ -6,6 +6,11 @@ import { AUTOSAVE_DEBOUNCE_MS } from "../../hooks/useAutosaveText";
 import { patientService } from "../../../patients/services/patientService";
 import { HistoryEdit, Patient } from "../../../patients/types";
 
+// Suggestion lists are not under test here.
+jest.mock("../../../settings/services/clinicalTermService", () => ({
+  clinicalTermService: { list: jest.fn().mockResolvedValue([]), add: jest.fn(), addMany: jest.fn(), update: jest.fn(), remove: jest.fn() },
+}));
+
 jest.mock("../../../patients/services/patientService", () => ({
   patientService: { updateSummaries: jest.fn(), getHistoryEdits: jest.fn() },
 }));

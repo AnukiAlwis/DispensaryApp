@@ -2027,6 +2027,69 @@ All monetary values use decimal format with 2 decimal places (e.g., `1500.00`)
 
 ---
 
+## Clinical Terms API
+
+Per-clinic word lists used for suggestions while typing clinical notes: `SYMPTOM` (Presenting complaint, Examination findings) and `DISEASE` (Working diagnosis, History Summary). Every request is scoped to the caller's tenant; another clinic's word is answered as `404`.
+
+### List Terms
+**GET** `/clinical-terms?category=SYMPTOM`
+
+`category` is optional (`SYMPTOM` or `DISEASE`); without it both lists are returned. Sorted A–Z.
+
+**Required Permission:** `CONSULT_VIEW`, `PATIENT_VIEW` or `CLINICAL_TERMS_MANAGE`
+
+**Response:**
+```json
+[
+  {
+    "id": "3012c78d-c5ae-4246-b817-e2cc0ba02251",
+    "category": "SYMPTOM",
+    "term": "Headache",
+    "createdByName": "Dr. John Doe",
+    "createdAt": "2026-12-21T12:20:05",
+    "updatedByName": null,
+    "updatedAt": null
+  }
+]
+```
+`createdByName` is `null` for words from the starter list.
+
+### Add Term
+**POST** `/clinical-terms` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "category": "SYMPTOM", "term": "Night sweats" }
+```
+The word is trimmed (1–255 characters). Responses: `201` with the term; `400` for a blank or too long word; `409` `{"error": "'headache' is already in the list"}` when the list already has it (case-insensitive).
+
+### Add Many Terms
+**POST** `/clinical-terms/bulk` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "category": "DISEASE", "terms": ["Scabies", "", "scabies", "Asthma"] }
+```
+At most 2000 lines. Blank, too long and duplicate lines (including repeats within the request) are skipped, not rejected.
+
+**Response (200):**
+```json
+{ "added": [ { "term": "Scabies", "...": "..." } ], "skippedCount": 3, "skipped": ["scabies", "Asthma"] }
+```
+
+### Edit Term
+**PUT** `/clinical-terms/{id}` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "term": "Diabetes mellitus" }
+```
+Responses: `200` with the term; `409` if another word in the same list already has that text; `404` for an unknown id. Changing only the letter case of the same word is allowed. Text already saved in consultations and patient records is not changed.
+
+### Delete Term
+**DELETE** `/clinical-terms/{id}` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+`204` on success, `404` for an unknown id. The word is no longer suggested; saved notes are not changed.
+
+---
+
 ## Authentication and Authorization
 
 ### Authentication Endpoints
@@ -2208,3 +2271,5 @@ This documentation has been updated to reflect the actual API implementation. Ke
 - Response structures align with actual DTO implementations
 - Status codes reflect actual HTTP responses from controllers
 - Added missing endpoints that exist in implementation but were not documented
+- Added the Clinical Terms API (`/clinical-terms`) and the `CLINICAL_TERMS_MANAGE` permission
+- Requests refused by a permission check now return `403` instead of `500`

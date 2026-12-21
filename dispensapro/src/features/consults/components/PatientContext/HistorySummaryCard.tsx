@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Box, Button, List, ListItem, ListItemText, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, List, ListItem, ListItemText, Stack, Typography } from "@mui/material";
+import ClinicalTextField from "../ClinicalTabs/ClinicalTextField";
 import dayjs from "dayjs";
 import { Patient } from "../../../patients/types";
 import { patientService } from "../../../patients/services/patientService";
@@ -155,11 +156,10 @@ export default function HistorySummaryCard({ patient, canEdit, onPatientChange }
             </Box>
           )}
 
-          <TextField
-            fullWidth
+          <ClinicalTextField
+            suggest="DISEASE"
             multiline
             minRows={5}
-            size="small"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="One item per line, e.g. Diabetes mellitus (Type 2) since 2010"

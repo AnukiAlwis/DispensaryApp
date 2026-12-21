@@ -264,6 +264,29 @@ Since automated password reset is not yet implemented, follow this manual proces
 4. **Audit session revocations** - Log all session revocations
 5. **Regular security audits** - Review authentication logs periodically
 
+## Clinical Term Starter Lists
+
+Each clinic (tenant) gets its own Symptoms and Diseases lists for suggestions while typing. They start from the starter files in the backend:
+
+- `dispensary/src/main/resources/clinical-terms/symptoms.txt`
+- `dispensary/src/main/resources/clinical-terms/diseases.txt`
+
+One word per line; blank lines and lines starting with `#` are ignored; words longer than 255 characters are skipped. The files currently hold a **sample** list until the doctor-approved list is supplied.
+
+**When a clinic receives the list:** once. Existing clinics on the next backend startup, new clinics when they are created. A row in `clinical_term_seed` records that a clinic has been seeded, so words a clinic deletes are never added back.
+
+**Replacing the starter list:** replace the two files and restart the backend. Clinics that have not been seeded yet get the new list. Clinics already seeded keep their current words.
+
+**Re-seeding one clinic** (for example to load the approved list into a clinic that already got the sample): in the H2 console run
+
+```sql
+DELETE FROM clinical_term_seed WHERE tenant_id = (SELECT id FROM tenant WHERE code = 'HMA001');
+```
+
+and restart the backend. Starter words the clinic does not have yet are added; words it already has (any letter case) are kept. To start from the starter list only, also delete the clinic's words first: `DELETE FROM clinical_term WHERE tenant_id = (SELECT id FROM tenant WHERE code = 'HMA001');`
+
+**Permission:** `CLINICAL_TERMS_MANAGE` (Settings page and quick add) is granted to the DOCTOR and ADMIN system roles once, when the permission is first created at startup. If an administrator later removes it from a role, it is not added back.
+
 ## Contact Information
 
 For authentication-related issues that cannot be resolved using this guide:

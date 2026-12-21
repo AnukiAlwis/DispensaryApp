@@ -10,6 +10,7 @@ import MedicineManagementPage from "./features/pharmacy/pages/MedicineManagement
 import DistributorsPage from "./features/pharmacy/pages/DistributorsPage";
 import SupplyManagementPage from "./features/pharmacy/pages/SupplyManagementPage";
 import PrescriptionDispensingPage from "./features/dispensing/pages/PrescriptionDispensingPage";
+import SettingsPage from "./features/settings/pages/SettingsPage";
 
 // Auth pages
 import LoginPage from "./pages/LoginPage";
@@ -41,6 +42,8 @@ export const router = createBrowserRouter([
       { path: "pharmacy/medicine", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><MedicineManagementPage /></ProtectedRoute> },
       { path: "pharmacy/distributors", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><DistributorsPage /></ProtectedRoute> },
       { path: "pharmacy/supply", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><SupplyManagementPage /></ProtectedRoute> },
+
+      { path: "settings", element: <ProtectedRoute requiredPermission="CLINICAL_TERMS_MANAGE"><SettingsPage /></ProtectedRoute> },
     ],
   },
 ]);

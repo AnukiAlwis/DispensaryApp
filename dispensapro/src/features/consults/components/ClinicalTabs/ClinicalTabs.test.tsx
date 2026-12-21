@@ -6,6 +6,11 @@ import TreatmentsTab from "./TreatmentsTab";
 import OutsidePrescriptionTab from "./OutsidePrescriptionTab";
 import { InvestigationItem, OutsidePrescriptionItem, TreatmentItem } from "../../types";
 
+// Suggestion lists are not under test here.
+jest.mock("../../../settings/services/clinicalTermService", () => ({
+  clinicalTermService: { list: jest.fn().mockResolvedValue([]), add: jest.fn(), addMany: jest.fn(), update: jest.fn(), remove: jest.fn() },
+}));
+
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 
 describe("DiagnosisTab", () => {

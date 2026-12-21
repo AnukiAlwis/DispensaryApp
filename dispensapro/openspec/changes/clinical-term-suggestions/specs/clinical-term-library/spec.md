@@ -79,15 +79,19 @@ Users with `CLINICAL_TERMS_MANAGE` SHALL be able to add a word, edit a word's te
 - **THEN** it is removed from the list and is no longer suggested, and earlier notes are unchanged
 
 ### Requirement: Add many words at once
-The Settings page SHALL let users paste several words, one per line, and add them to the selected list in one step. Blank lines and words already in the list (ignoring case, including repeats within the pasted text) SHALL be skipped, and the result SHALL say how many were added and how many were skipped.
+The Settings page SHALL let users paste several words, separated by commas or new lines (both may be mixed), and add them to the selected list in one step. Surrounding spaces SHALL be trimmed and empty entries ignored without being counted. Words already in the list (ignoring case, including repeats within the pasted text) SHALL be skipped, and the result SHALL say how many were added and how many were skipped. A word cannot contain a comma.
 
-#### Scenario: Paste a list
-- **WHEN** a doctor pastes "Fever\nCough\n\nfever\nHeadache" into Symptoms where "Headache" already exists
+#### Scenario: Paste a comma-separated list
+- **WHEN** a doctor pastes "Fever, Cough, fever, Headache," into Symptoms where "Headache" already exists
 - **THEN** "Fever" and "Cough" are added, and the message says 2 added and 2 skipped
 
-#### Scenario: Invalid line
-- **WHEN** one pasted line is longer than 255 characters
-- **THEN** that line is skipped and counted as skipped, and the other lines are still added
+#### Scenario: Paste one word per line
+- **WHEN** a doctor pastes "Fever\nCough\n\nHeadache" into Symptoms where "Headache" already exists
+- **THEN** "Fever" and "Cough" are added, and the message says 2 added and 1 skipped
+
+#### Scenario: Invalid word
+- **WHEN** one pasted word is longer than 255 characters
+- **THEN** that word is skipped and counted as skipped, and the other words are still added
 
 ### Requirement: Who changed a word
 The system SHALL record who added a word and when, and who last changed it and when, and show this on the Settings page.

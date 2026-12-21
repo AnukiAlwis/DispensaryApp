@@ -10,13 +10,17 @@ interface DiagnosisTabProps {
   disabled?: boolean;
 }
 
-/** Preliminary Diagnosis: three free-text fields, all optional, autosaved with the draft. */
+/**
+ * Preliminary Diagnosis: three free-text fields, all optional, autosaved with the draft. Complaint and
+ * findings suggest symptoms; the working diagnosis suggests diseases.
+ */
 export default function DiagnosisTab({ values, onChange, disabled = false }: DiagnosisTabProps) {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <ClinicalTextField
         id="presenting-complaint"
         label="Presenting complaint"
+        suggest="SYMPTOM"
         placeholder="What brought the patient in?"
         multiline
         minRows={2}
@@ -28,6 +32,7 @@ export default function DiagnosisTab({ values, onChange, disabled = false }: Dia
       <ClinicalTextField
         id="examination-findings"
         label="Examination findings"
+        suggest="SYMPTOM"
         placeholder="Signs and observations"
         multiline
         minRows={2}
@@ -39,6 +44,7 @@ export default function DiagnosisTab({ values, onChange, disabled = false }: Dia
       <ClinicalTextField
         id="working-diagnosis"
         label="Working diagnosis"
+        suggest="DISEASE"
         placeholder="Preliminary diagnosis"
         multiline
         minRows={2}

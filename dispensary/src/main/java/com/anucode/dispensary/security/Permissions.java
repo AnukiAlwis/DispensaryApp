@@ -44,4 +44,7 @@ public final class Permissions {
 
     // Discounts feature permissions
     public static final String DISCOUNTS_ADD = "DISCOUNTS_ADD";
+
+    // Clinical term lists (suggestions while typing): Settings page and quick add
+    public static final String CLINICAL_TERMS_MANAGE = "CLINICAL_TERMS_MANAGE";
 }

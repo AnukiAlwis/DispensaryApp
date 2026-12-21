@@ -4,6 +4,7 @@ import com.anucode.dispensary.dtos.TenantResponseDto;
 import com.anucode.dispensary.entities.Tenant;
 import com.anucode.dispensary.exception.TenantAlreadyExistsException;
 import com.anucode.dispensary.repos.TenantRepository;
+import com.anucode.dispensary.services.ClinicalTermSeeder;
 import com.anucode.dispensary.services.TenantService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class TenantServiceImpl implements TenantService {
 
     private final TenantRepository tenantRepository;
+    private final ClinicalTermSeeder clinicalTermSeeder;
 
     @Override
     public Tenant createTenant(String name, String code) {
@@ -35,7 +37,10 @@ public class TenantServiceImpl implements TenantService {
                 .code(code)
                 .build();
 
-        return tenantRepository.save(tenant);
+        Tenant saved = tenantRepository.save(tenant);
+        // Every new clinic starts with the starter Symptoms and Diseases lists.
+        clinicalTermSeeder.seedIfNeeded(saved);
+        return saved;
     }
 
     @Override

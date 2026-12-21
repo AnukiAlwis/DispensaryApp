@@ -23,6 +23,7 @@ import static org.mockito.Mockito.never;
 class TenantServiceImplTest {
 
     @Mock TenantRepository tenantRepository;
+    @Mock ClinicalTermSeeder clinicalTermSeeder;
 
     @Test
     void getTenantByIdReturnsOnlyTheRequestedTenantWithoutListingOthers() {
@@ -33,7 +34,7 @@ class TenantServiceImplTest {
         tenant.setCode("HMA001");
         when(tenantRepository.findById(id)).thenReturn(Optional.of(tenant));
 
-        TenantServiceImpl service = new TenantServiceImpl(tenantRepository);
+        TenantServiceImpl service = new TenantServiceImpl(tenantRepository, clinicalTermSeeder);
         TenantResponseDto dto = service.getTenantById(id);
 
         assertEquals(id, dto.getId());
@@ -47,8 +48,20 @@ class TenantServiceImplTest {
         UUID id = UUID.randomUUID();
         when(tenantRepository.findById(id)).thenReturn(Optional.empty());
 
-        TenantServiceImpl service = new TenantServiceImpl(tenantRepository);
+        TenantServiceImpl service = new TenantServiceImpl(tenantRepository, clinicalTermSeeder);
 
         assertThrows(NotFoundException.class, () -> service.getTenantById(id));
+    }
+
+    @Test
+    void createTenantSeedsTheStarterClinicalTerms() {
+        when(tenantRepository.existsByName("New Clinic")).thenReturn(false);
+        when(tenantRepository.existsByCode("NEW001")).thenReturn(false);
+        when(tenantRepository.save(org.mockito.ArgumentMatchers.any(Tenant.class))).thenAnswer(i -> i.getArgument(0));
+
+        TenantServiceImpl service = new TenantServiceImpl(tenantRepository, clinicalTermSeeder);
+        Tenant created = service.createTenant("New Clinic", "NEW001");
+
+        verify(clinicalTermSeeder).seedIfNeeded(created);
     }
 }
