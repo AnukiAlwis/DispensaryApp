@@ -1,7 +1,7 @@
 ## 0. Before coding
 
-- [ ] 0.1 Visual mockup of My day and Clinic (desktop and phone) reviewed with the user
-- [ ] 0.2 User confirms the figure definitions and the open questions in design.md
+- [x] 0.1 Visual mockup of My day and Clinic (desktop and phone) reviewed with the user
+- [x] 0.2 User confirms the figure definitions and the open questions in design.md
 
 ## 1. Backend: access
 
@@ -26,6 +26,7 @@
 - [ ] 4.1 `money`, `revenue-series` (hourly/daily with previous series), `flow` (patients per day/hour, new/returning, waiting, no-shows, busy hours), `doctors` (per-doctor table with totals)
 - [ ] 4.2 Drill-downs: paid bills, unpaid bills, visits (optionally per doctor), no-shows
 - [ ] 4.3 Tests: whole-clinic totals, per-doctor rows and totals, doctors without activity omitted, unpaid excluded from revenue, tenant isolation, 403
+- [ ] 4.4 Top summary bar: include treatment discounts in "charity" (`sumCharityByDoctorAndDate`), with a test
 
 ## 5. Frontend: foundation
 

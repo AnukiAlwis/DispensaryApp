@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Money
-The Clinic tab SHALL show, for the selected period with comparison: revenue, its split into doctor fees, medicine and treatments (each after discount), discounts given, number of paid bills, average bill, and the total of unpaid (due) bills as a separate figure that is not counted in revenue.
+The Clinic tab SHALL show, for the selected period: revenue (with comparison), its split into doctor fees, medicine and treatments (each after discount), discounts given, number of paid bills, average bill, and the total of unpaid (due) bills as a separate figure that is not counted in revenue.
 
 #### Scenario: Revenue split
 - **WHEN** this month's paid bills total 250,000, made of 120,000 doctor fees, 100,000 medicine and 30,000 treatments
@@ -19,7 +19,7 @@ The Clinic tab SHALL show a chart of revenue across the selected period: by hour
 - **THEN** the chart has one point per day so far, and last month's same days are shown for comparison
 
 ### Requirement: Patient flow
-The Clinic tab SHALL show, for the selected period with comparison: patients seen, new and returning patients, average waiting time, and no-shows; a chart of patients seen per day (per hour for Today); and the busiest hours as a heat strip by hour of day (check-in times) for the period.
+The Clinic tab SHALL show, for the selected period: patients seen and average waiting time (both with comparison), new and returning patients, and no-shows; a chart of patients seen per day (per hour for Today); and the busiest hours as a heat strip by hour of day (check-in times) for the period.
 
 #### Scenario: Peak hours
 - **WHEN** most check-ins this month were between 17:00 and 19:00

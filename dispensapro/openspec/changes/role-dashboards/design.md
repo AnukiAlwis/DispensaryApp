@@ -16,7 +16,6 @@
 
 **Non-Goals:**
 - Stock, suppliers, top medicines, custom ranges, profit, follow-ups, targets (later phases).
-- Changing the top summary bar or its "charity" definition (see Open Questions).
 - Pre-aggregated reporting tables or background jobs.
 
 ## Decisions
@@ -82,6 +81,8 @@ Line chart (revenue and patients over time, with a faint previous-period series)
 
 ## Open Questions
 
-- Should the top summary bar's "charity" also include treatment discounts, to match the dashboard's "discounts given"? (Not changed in this change; the figures will differ by the treatment discounts until decided.)
-- Should ADMIN also see the Clinic tab? Currently no; an owner can grant it by giving an admin the OWNER role.
-- Is the clinic's time zone always the server's? (Single-zone assumption for now.)
+None left. Decided with the user on 2026-12-21, after the mockup review:
+- The top summary bar's "charity" now also includes treatment discounts (`BillRepository.sumCharityByDoctorAndDate`), so it matches the dashboard's "Discounts given".
+- ADMIN does not see the Clinic tab. An owner can give an admin the OWNER role if wanted.
+- One time zone per clinic: the server's, or `app.timezone` when set.
+- Comparison chips only on the main figures (see the foundation spec); grey for figures with no clear "better" direction.

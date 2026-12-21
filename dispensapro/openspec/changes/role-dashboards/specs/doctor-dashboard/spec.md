@@ -8,7 +8,7 @@ Every figure on the My day tab SHALL be limited to the signed-in doctor: their q
 - **THEN** Dr A's My day shows only Dr A's patients, fees and discounts
 
 ### Requirement: Queue now
-The tab SHALL show the doctor's current queue regardless of the selected period: number of patients waiting (checked in), the longest current wait, and the next patient (queue number, name, waiting time) with a Start consultation button that opens the consultation workspace for that patient. While a consultation is in progress the card SHALL show "In consultation with <name>" with a Resume button instead.
+The tab SHALL show the doctor's current queue regardless of the selected period: number of patients waiting (checked in), the longest current wait, and the next patient (queue number, name, waiting time) with a Start consultation button that opens the consultation workspace for that patient. While a consultation is in progress the card SHALL show "In consultation with <name> for <n> min" with a Resume button instead.
 
 #### Scenario: Patients waiting
 - **WHEN** three patients are checked in for the doctor, the earliest at 09:10, and it is 09:40
@@ -23,14 +23,14 @@ The tab SHALL show the doctor's current queue regardless of the selected period:
 - **THEN** the card shows "No one waiting" and no button
 
 ### Requirement: Activity in the period
-The tab SHALL show, for the selected period with comparison: patients seen and average consultation time.
+The tab SHALL show, for the selected period: patients seen (with comparison) and average consultation time (with the number of patients it is based on, no comparison).
 
 #### Scenario: Patients seen today
 - **WHEN** the doctor served 12 patients today and 10 by the same time yesterday
 - **THEN** the card shows 12 and "+20% vs yesterday"
 
 ### Requirement: My money
-The tab SHALL show, for the selected period with comparison: the doctor's fees earned (the doctor fee after discount on paid bills for their prescriptions) and discounts given (doctor fee, medicine and treatment discounts on those bills).
+The tab SHALL show, for the selected period: the doctor's fees earned (with comparison) (the doctor fee after discount on paid bills for their prescriptions) and discounts given (doctor fee, medicine and treatment discounts on those bills; no comparison).
 
 #### Scenario: Fees and discounts
 - **WHEN** the doctor has two paid bills today with doctor fees of 1,000 and 1,500, the second with a 20% doctor discount

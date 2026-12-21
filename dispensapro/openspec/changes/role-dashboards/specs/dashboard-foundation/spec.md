@@ -35,7 +35,7 @@ After signing in, a user who can see at least one dashboard tab SHALL land on th
 - **THEN** the landing page is unchanged
 
 ### Requirement: Time periods with comparison
-Each tab SHALL offer the periods Today, This week, This month and Last month, defaulting to Today. Weeks SHALL start on Monday. Every figure SHALL be shown with the change against the previous period of the same kind (yesterday, last week, the month before), as a percentage and arrow. Periods up to "now" SHALL be compared with the same elapsed part of the previous period. When the previous value is zero the comparison SHALL read "new" instead of a percentage, and when both are zero no comparison is shown. All dates and times SHALL use the clinic's local time.
+Each tab SHALL offer the periods Today, This week, This month and Last month, defaulting to Today. Weeks SHALL start on Monday. The main figures SHALL be shown with the change against the previous period of the same kind (yesterday, last week, the month before), as a percentage and arrow. The main figures are: Patients seen and Fees earned on My day; Revenue, Patients seen and Average waiting time on Clinic. Other figures show no comparison. The comparison SHALL be green when the change is better and red when it is worse (for waiting time a drop is better); for figures where neither direction is clearly better (for example discounts or no-shows, if they get a comparison later) it SHALL be grey. Periods up to "now" SHALL be compared with the same elapsed part of the previous period. When the previous value is zero the comparison SHALL read "new" instead of a percentage, and when both are zero no comparison is shown. All dates and times SHALL use the clinic's local time.
 
 #### Scenario: This month compared fairly
 - **WHEN** an owner views This month on 15 March at 11:00
@@ -53,6 +53,14 @@ Each tab SHALL offer the periods Today, This week, This month and Last month, de
 - **WHEN** an owner views Last month in March
 - **THEN** February is compared with the whole of January
 
+#### Scenario: Waiting time drops
+- **WHEN** average waiting time is 21 min and was 24 min for the compared dates
+- **THEN** the comparison reads "▼ 3 min" in green
+
+#### Scenario: Secondary figure
+- **WHEN** Discounts given, Paid bills, Average bill, No-shows or Average consultation time is shown
+- **THEN** it has no comparison chip, only its value and its note or info icon
+
 #### Scenario: Nothing to compare with
 - **WHEN** a figure is 5 and the previous period was 0
 - **THEN** the comparison reads "new"
@@ -68,6 +76,9 @@ The Dashboard SHALL never leave the user guessing how a figure or comparison was
 - Last month SHALL say "vs all of January" (a whole month against a whole month).
 - Averages SHALL say how many records they are based on (for example "Average of 42 patients").
 - Figures that leave some records out SHALL say what is left out (for example "Unpaid and void bills are not counted").
+- The unpaid figure SHALL have an info icon: "Bills from this period that are still due. Not counted in revenue."
+- Charts and the busiest-hours strip SHALL show the exact value on hover, focus or tap (for example "17:00–18:00 · 64 check-ins"), and the strip SHALL say in words which hours are busiest (for example "Darkest = most check-ins (17:00–19:00)").
+- On a phone the same info icons and notes SHALL be shown as on desktop; none are dropped to save space.
 
 #### Scenario: Comparison explained
 - **WHEN** a doctor hovers over or focuses "▲ 20% vs yesterday by 11:00" on Patients seen
@@ -103,7 +114,7 @@ Every figure that counts records SHALL open the matching list (for example the q
 - **THEN** a list of this month's paid bills is shown (date, patient, doctor, total)
 
 ### Requirement: Phone layout
-The Dashboard SHALL be usable on a phone: below the tablet breakpoint, cards SHALL stack in one column, the period selector SHALL stay reachable at the top, tables SHALL scroll sideways instead of squeezing, and charts SHALL keep readable labels.
+The Dashboard SHALL be usable on a phone: below the tablet breakpoint, cards SHALL stack in one column, the period selector SHALL stay reachable at the top with all four choices visible without scrolling, tables SHALL scroll sideways (never up and down inside the card) instead of squeezing, and charts SHALL keep readable labels.
 
 #### Scenario: Owner on a phone
 - **WHEN** an owner opens the Clinic tab on a 390 px wide screen
