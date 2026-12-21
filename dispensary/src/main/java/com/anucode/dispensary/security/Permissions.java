@@ -47,4 +47,8 @@ public final class Permissions {
 
     // Clinical term lists (suggestions while typing): Settings page and quick add
     public static final String CLINICAL_TERMS_MANAGE = "CLINICAL_TERMS_MANAGE";
+
+    // Dashboards: the doctor's own "My day" tab and the owner's whole-clinic "Clinic" tab
+    public static final String DASHBOARD_DOCTOR_VIEW = "DASHBOARD_DOCTOR_VIEW";
+    public static final String DASHBOARD_OWNER_VIEW = "DASHBOARD_OWNER_VIEW";
 }

@@ -38,6 +38,10 @@ public class DataInitializer implements CommandLineRunner {
         seedPermissions();
         boolean clinicalTermsPermissionIsNew = createPermissionIfNotExists(
                 Permissions.CLINICAL_TERMS_MANAGE, "Manage the clinical term lists (symptoms and diseases)");
+        boolean doctorDashboardPermissionIsNew = createPermissionIfNotExists(
+                Permissions.DASHBOARD_DOCTOR_VIEW, "See the doctor's own dashboard (My day)");
+        boolean ownerDashboardPermissionIsNew = createPermissionIfNotExists(
+                Permissions.DASHBOARD_OWNER_VIEW, "See the whole-clinic dashboard (Clinic)");
         
         // Seed system roles
         seedSystemRoles();
@@ -46,6 +50,12 @@ public class DataInitializer implements CommandLineRunner {
         // A later removal by an administrator is therefore respected.
         if (clinicalTermsPermissionIsNew) {
             grantToSystemRoles(Permissions.CLINICAL_TERMS_MANAGE, "DOCTOR", "ADMIN");
+        }
+        if (doctorDashboardPermissionIsNew) {
+            grantToSystemRoles(Permissions.DASHBOARD_DOCTOR_VIEW, "DOCTOR");
+        }
+        if (ownerDashboardPermissionIsNew) {
+            grantToSystemRoles(Permissions.DASHBOARD_OWNER_VIEW, "OWNER");
         }
         
         // Migrate existing users from old role column to new user_role table
@@ -60,6 +70,7 @@ public class DataInitializer implements CommandLineRunner {
         createUser(tenant, "pharmacist", "Bob Johnson", "PHARMACIST", "password123");
         createUser(tenant, "admin", "Admin User", "ADMIN", "password123");
         createUser(tenant, "receptionist", "Alice Brown", "RECEPTIONIST", "password123");
+        createUser(tenant, "owner", "Clinic Owner", "OWNER", "password123");
         
         // Every clinic receives the starter clinical-term lists once.
         tenantRepository.findAll().forEach(clinicalTermSeeder::seedIfNeeded);
@@ -97,8 +108,8 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
-        // Map role name to DisplayPosition
-        DisplayPosition displayPosition = DisplayPosition.valueOf(roleName);
+        // Map role name to DisplayPosition (roles such as OWNER have none, so it stays empty)
+        DisplayPosition displayPosition = displayPositionOf(roleName);
 
         String passwordHash = passwordEncoder.encode(password);
         User.UserBuilder userBuilder = User.builder()
@@ -207,7 +218,19 @@ public class DataInitializer implements CommandLineRunner {
             "USER_VIEW"
         ));
 
+        // The clinic owner sees the whole-clinic dashboard. A doctor who owns the clinic holds DOCTOR and OWNER.
+        createSystemRoleIfNotExists("OWNER", Set.of(Permissions.DASHBOARD_OWNER_VIEW));
+
         log.info("System roles seeded successfully");
+    }
+
+    private static DisplayPosition displayPositionOf(String roleName) {
+        for (DisplayPosition position : DisplayPosition.values()) {
+            if (position.name().equals(roleName)) {
+                return position;
+            }
+        }
+        return null;
     }
 
     private void grantToSystemRoles(String permissionCode, String... roleNames) {
@@ -274,18 +297,16 @@ public class DataInitializer implements CommandLineRunner {
         if (!usersWithoutDisplayPosition.isEmpty()) {
             log.info("Setting default displayPosition for {} existing users", usersWithoutDisplayPosition.size());
             for (User user : usersWithoutDisplayPosition) {
-                if (!user.getRoles().isEmpty()) {
-                    // Set displayPosition based on the first role
-                    String firstRoleName = user.getRoles().iterator().next().getName();
-                    try {
-                        DisplayPosition displayPosition = DisplayPosition.valueOf(firstRoleName);
-                        user.setDisplayPosition(displayPosition);
-                        userRepository.save(user);
-                        log.info("Set displayPosition to {} for user {}", displayPosition, user.getUsername());
-                    } catch (IllegalArgumentException e) {
-                        log.warn("Could not map role {} to DisplayPosition for user {}", firstRoleName, user.getUsername());
-                    }
-                }
+                // Use the first role that has a matching position; roles such as OWNER have none
+                user.getRoles().stream()
+                        .map(role -> displayPositionOf(role.getName()))
+                        .filter(java.util.Objects::nonNull)
+                        .findFirst()
+                        .ifPresent(displayPosition -> {
+                            user.setDisplayPosition(displayPosition);
+                            userRepository.save(user);
+                            log.info("Set displayPosition to {} for user {}", displayPosition, user.getUsername());
+                        });
             }
         }
     }

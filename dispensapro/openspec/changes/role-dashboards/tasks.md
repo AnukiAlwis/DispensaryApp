@@ -5,15 +5,15 @@
 
 ## 1. Backend: access
 
-- [ ] 1.1 Add `Permissions.DASHBOARD_DOCTOR_VIEW` and `DASHBOARD_OWNER_VIEW`
-- [ ] 1.2 `DataInitializer`: create the permissions, the OWNER system role, grant DOCTOR → doctor view and OWNER → owner view once when each permission is first created; seed demo user `owner`
-- [ ] 1.3 Tests: grant happens once; removed permission is not re-granted on restart
+- [x] 1.1 Add `Permissions.DASHBOARD_DOCTOR_VIEW` and `DASHBOARD_OWNER_VIEW`
+- [x] 1.2 `DataInitializer`: create the permissions, the OWNER system role, grant DOCTOR → doctor view and OWNER → owner view once when each permission is first created; seed demo user `owner`
+- [x] 1.3 Tests: grant happens once; removed permission is not re-granted on restart
 
 ## 2. Backend: periods and definitions
 
-- [ ] 2.1 Add optional `app.timezone` property and a `DashboardPeriod` helper (TODAY, THIS_WEEK, THIS_MONTH, LAST_MONTH → current and previous `[from, to)`, Monday weeks, same-elapsed-span comparison, short-month clamp)
-- [ ] 2.2 Add `DashboardDefinitions` (revenue, split, discounts, average bill, waiting and consultation time, new vs returning, diagnosis entry splitting)
-- [ ] 2.3 Unit tests: period boundaries (month end, Monday, 31st vs February), comparison rules ("new", both zero), split adds up to revenue, discounts include treatment, timestamps missing or negative ignored, diagnosis splitting and case folding
+- [x] 2.1 Add optional `app.timezone` property and a `DashboardPeriod` helper (TODAY, THIS_WEEK, THIS_MONTH, LAST_MONTH → current and previous `[from, to)`, Monday weeks, same-elapsed-span comparison, short-month clamp)
+- [x] 2.2 Add `DashboardDefinitions` (revenue, split, discounts, average bill, waiting and consultation time, new vs returning, diagnosis entry splitting)
+- [x] 2.3 Unit tests: period boundaries (month end, Monday, 31st vs February), comparison rules ("new", both zero), split adds up to revenue, discounts include treatment, timestamps missing or negative ignored, diagnosis splitting and case folding
 
 ## 3. Backend: doctor endpoints
 
