@@ -12,6 +12,7 @@ import {
 import MenuIcon from "@mui/icons-material/Menu";
 import LogoutIcon from "@mui/icons-material/Logout";
 import { useAuth } from "../hooks/useAuth";
+import { positionLabel } from "./positionLabel";
 
 interface TopBarProps {
   isMobile: boolean;
@@ -98,7 +99,7 @@ export default function TopBar({ isMobile, onToggleSidebar }: TopBarProps) {
                 noWrap
                 sx={{ color: "rgba(255, 255, 255, 0.7)", display: "block" }}
               >
-                {user?.displayPosition || 'No position'}
+                {positionLabel(user)}
               </Typography>
             </Stack>
 

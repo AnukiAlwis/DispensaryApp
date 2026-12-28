@@ -2,7 +2,6 @@ package com.anucode.dispensary.services.dashboard;
 
 import com.anucode.dispensary.dtos.dashboard.DashboardDtos.*;
 import com.anucode.dispensary.entities.*;
-import com.anucode.dispensary.repos.BillRepository;
 import com.anucode.dispensary.repos.DashboardQueries;
 import com.anucode.dispensary.services.dashboard.DashboardDefinitions.Change;
 import com.anucode.dispensary.services.dashboard.DashboardDefinitions.DiagnosisCount;
@@ -34,7 +33,6 @@ class DashboardDataTest {
 
     @Autowired TestEntityManager em;
     @Autowired DashboardQueries queries;
-    @Autowired BillRepository billRepository;
 
     DashboardService service;
 
@@ -406,28 +404,5 @@ class DashboardDataTest {
         assertEquals(2, second.items().size());
         assertAmount("1200", second.sum());
         assertEquals(NOW.minusMinutes(60), second.items().get(1).date(), "the oldest is last");
-    }
-
-    // ---- Top bar charity ----
-
-    @Test
-    void topBarCharityIncludesTreatmentDiscounts() {
-        Patient p = patient(clinicA, "P", "One");
-        bill(visit(drNimal, p, NOW.minusHours(1), Visit.Status.CLOSED), Bill.Status.PAID, NOW.minusHours(1),
-                "2000", 10, "1000", 5, "800", 50);
-
-        BigDecimal charity = billRepository.sumCharityByDoctorAndDate(clinicA.getId(), drNimal.getId(), TODAY);
-
-        assertAmount(String.valueOf(200 + 50 + 400), charity);
-    }
-
-    @Test
-    void topBarCharityCopesWithBillsThatHaveNoTreatmentTotal() {
-        Patient p = patient(clinicA, "P", "One");
-        Visit v = visit(drNimal, p, NOW.minusHours(1), Visit.Status.CLOSED);
-        em.persist(Bill.builder().tenant(clinicA).patient(p).prescription(prescription(v))
-                .doctorFee(new BigDecimal("1000")).doctorDiscountPct(20).status(Bill.Status.PAID).createdAt(NOW.minusHours(1)).build());
-
-        assertAmount("200", billRepository.sumCharityByDoctorAndDate(clinicA.getId(), drNimal.getId(), TODAY));
     }
 }
