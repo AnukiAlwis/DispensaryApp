@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { visitService } from '../services/visitService';
+import { queueService } from '../../Queues/services/QueueService';
+import { Queue } from '../../Queues/types';
 import { VisitPayload, VisitResponseDto } from '../types';
 
-type CreateVisitFunction = (payload: VisitPayload) => Promise<void>;
+/** Books the patient and returns the new queue entry (for the "queue number assigned" message). */
+type CreateVisitFunction = (payload: VisitPayload) => Promise<Queue>;
 
 interface UseCreateVisitResult {
   isCreating: boolean;
@@ -19,25 +22,17 @@ interface UseCreateVisitResult {
 export const useCreateVisit = (): UseCreateVisitResult => {
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const [visits, setVisits] = useState<VisitResponseDto[]>([]);
-  const [loading, setLoading] = useState(false);
 
   const createVisit: CreateVisitFunction = async ({ patientId, doctorId }) => {
     setIsCreating(true);
     setError(null);
-
-    const dataToSend = {
-      patientId,
-      doctorId,
-      visitTime: new Date().toISOString(),
-      status: 'OPEN' as const,
-    };
-
     try {
-      await visitService.create(dataToSend);
+      const booking = await visitService.create({ patientId, doctorId });
+      return await queueService.getById(booking.queueId);
     } catch (err: any) {
-      console.error("Visit creation failed:", err);
+      // Re-thrown so the dialog shows the reason (nothing was saved: booking is one transaction)
       setError(err);
+      throw err;
     } finally {
       setIsCreating(false);
     }

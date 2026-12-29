@@ -113,6 +113,17 @@ public class DashboardQueries {
                 .getResultList();
     }
 
+    /** The doctor's visits whose own queue entry is in progress right now. */
+    public java.util.Set<UUID> visitsInConsultation(UUID tenantId, UUID doctorId) {
+        return new java.util.HashSet<>(em.createQuery("SELECT v.id FROM Visit v JOIN v.queueEntry q "
+                        + "WHERE v.tenant.id = :tenantId AND v.doctor.id = :doctorId AND q.status = :inProgress",
+                        UUID.class)
+                .setParameter("tenantId", tenantId)
+                .setParameter("doctorId", doctorId)
+                .setParameter("inProgress", QueueEntry.Status.IN_PROGRESS)
+                .getResultList());
+    }
+
     /** The doctor's due bills that have prescription items but were never calculated. */
     public List<UncalculatedBillRow> uncalculatedBills(UUID tenantId, UUID doctorId) {
         return em.createQuery("SELECT new " + ROWS + "UncalculatedBillRow(b.id, v.id, v.createdAt, d.id, "

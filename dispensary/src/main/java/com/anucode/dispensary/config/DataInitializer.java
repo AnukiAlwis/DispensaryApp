@@ -42,6 +42,8 @@ public class DataInitializer implements CommandLineRunner {
                 Permissions.DASHBOARD_DOCTOR_VIEW, "See the doctor's own dashboard (My day)");
         boolean ownerDashboardPermissionIsNew = createPermissionIfNotExists(
                 Permissions.DASHBOARD_OWNER_VIEW, "See the whole-clinic dashboard (Clinic)");
+        boolean visitBookPermissionIsNew = createPermissionIfNotExists(
+                Permissions.VISIT_BOOK, "Book a patient (creates the visit and its queue entry together)");
         
         // Seed system roles
         seedSystemRoles();
@@ -56,6 +58,9 @@ public class DataInitializer implements CommandLineRunner {
         }
         if (ownerDashboardPermissionIsNew) {
             grantToSystemRoles(Permissions.DASHBOARD_OWNER_VIEW, "OWNER");
+        }
+        if (visitBookPermissionIsNew) {
+            grantToSystemRoles(Permissions.VISIT_BOOK, "ADMIN", "DOCTOR", "NURSE", "RECEPTIONIST");
         }
         
         // Migrate existing users from old role column to new user_role table

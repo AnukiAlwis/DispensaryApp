@@ -4,6 +4,7 @@ import com.anucode.dispensary.dtos.BillDiscountUpdateDto;
 import com.anucode.dispensary.dtos.BillResponseDto;
 import com.anucode.dispensary.dtos.VisitConsultationDto;
 import com.anucode.dispensary.dtos.VisitConsultationUpdateDto;
+import com.anucode.dispensary.entities.QueueEntry;
 import com.anucode.dispensary.entities.User;
 import com.anucode.dispensary.entities.Visit;
 import com.anucode.dispensary.entities.VisitConsultation;
@@ -13,6 +14,7 @@ import com.anucode.dispensary.exception.InvalidRequestException;
 import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.exception.VisitNotFoundException;
 import com.anucode.dispensary.repos.PrescriptionRepository;
+import com.anucode.dispensary.repos.QueueEntryRepository;
 import com.anucode.dispensary.repos.UserRepository;
 import com.anucode.dispensary.repos.VisitConsultationRepository;
 import com.anucode.dispensary.repos.VisitNoteRepository;
@@ -37,19 +39,22 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
     private final VisitNoteRepository visitNoteRepository;
     private final PrescriptionRepository prescriptionRepository;
     private final BillService billService;
+    private final QueueEntryRepository queueEntryRepository;
 
     public VisitConsultationServiceImpl(VisitConsultationRepository consultationRepository,
                                         VisitRepository visitRepository,
                                         UserRepository userRepository,
                                         VisitNoteRepository visitNoteRepository,
                                         PrescriptionRepository prescriptionRepository,
-                                        BillService billService) {
+                                        BillService billService,
+                                        QueueEntryRepository queueEntryRepository) {
         this.consultationRepository = consultationRepository;
         this.visitRepository = visitRepository;
         this.userRepository = userRepository;
         this.visitNoteRepository = visitNoteRepository;
         this.prescriptionRepository = prescriptionRepository;
         this.billService = billService;
+        this.queueEntryRepository = queueEntryRepository;
     }
 
     @Override
@@ -168,6 +173,14 @@ public class VisitConsultationServiceImpl implements VisitConsultationService {
         visit.setStatus(Visit.Status.CLOSED);
         visit.setUpdatedAt(LocalDateTime.now());
         visitRepository.save(visit);
+
+        // The patient leaves the queue in the same step, so the visit and the queue entry cannot disagree
+        QueueEntry entry = visit.getQueueEntry();
+        if (entry != null && entry.getStatus() == QueueEntry.Status.IN_PROGRESS) {
+            entry.setStatus(QueueEntry.Status.SERVED);
+            entry.setServedAt(LocalDateTime.now());
+            queueEntryRepository.save(entry);
+        }
 
         return toDto(saved);
     }

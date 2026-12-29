@@ -1,10 +1,14 @@
 package com.anucode.dispensary.services.serviceImpl;
 
-import com.anucode.dispensary.dtos.QueueCreateDto;
+import com.anucode.dispensary.dtos.BillCreateDto;
+import com.anucode.dispensary.dtos.PrescriptionRequestDto;
 import com.anucode.dispensary.dtos.QueueResponseDto;
 import com.anucode.dispensary.entities.*;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.services.BillService;
+import com.anucode.dispensary.services.PrescriptionService;
 import com.anucode.dispensary.services.QueueService;
+import com.anucode.dispensary.services.VisitConsultationService;
 import com.anucode.dispensary.exception.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,9 +25,12 @@ import java.util.stream.Collectors;
 public class QueueServiceImpl implements QueueService {
 
     private final QueueEntryRepository queueRepository;
-    private final PatientRepository patientRepository;
-    private final UserRepository userRepository;
-    private final TenantRepository tenantRepository;
+    private final VisitRepository visitRepository;
+    private final PrescriptionRepository prescriptionRepository;
+    private final BillRepository billRepository;
+    private final PrescriptionService prescriptionService;
+    private final BillService billService;
+    private final VisitConsultationService visitConsultationService;
 
     // Allowed status transitions
     private static final Map<QueueEntry.Status, List<QueueEntry.Status>> ALLOWED_TRANSITIONS = Map.of(
@@ -34,47 +41,6 @@ public class QueueServiceImpl implements QueueService {
             QueueEntry.Status.NO_SHOW, List.of(),
             QueueEntry.Status.REMOVED, List.of()
     );
-
-    @Override
-    public QueueResponseDto createQueueEntry(UUID tenantId, UUID currentUserId, QueueCreateDto dto) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new TenantMismatchException("Tenant not found"));
-
-        Patient patient = patientRepository.findById(dto.getPatientId())
-                .orElseThrow(() -> new NotFoundException("Patient not found"));
-
-        User doctor = userRepository.findById(dto.getDoctorId())
-                .orElseThrow(() -> new NotFoundException("Doctor not found"));
-
-        // Validate duplicate for same day
-        if (queueRepository.existsByPatientIdAndDoctorIdAndQueueDateAndStatusIn(
-                patient.getId(),
-                doctor.getId(),
-                LocalDate.now(),
-                List.of(QueueEntry.Status.BOOKED, QueueEntry.Status.CHECKED_IN_WAITING, QueueEntry.Status.IN_PROGRESS)
-        )) {
-            throw new DuplicateQueueEntryException("Patient already in queue for this doctor today");
-        }
-
-        // Calculate queue number
-        Integer maxQueueNumber = queueRepository.findByDoctorIdAndQueueDateOrderByQueueNumber(doctor.getId(), LocalDate.now())
-                .stream()
-                .map(QueueEntry::getQueueNumber)
-                .max(Integer::compareTo)
-                .orElse(0);
-
-        QueueEntry entry = QueueEntry.builder()
-                .tenant(tenant)
-                .patient(patient)
-                .doctor(doctor)
-                .status(QueueEntry.Status.BOOKED)
-                .queueDate(LocalDate.now())
-                .queueNumber(maxQueueNumber + 1)
-                .build();
-
-        queueRepository.save(entry);
-        return mapToDto(entry);
-    }
 
     private QueueResponseDto mapToDto(QueueEntry entry) {
         QueueResponseDto dto = new QueueResponseDto();
@@ -91,16 +57,35 @@ public class QueueServiceImpl implements QueueService {
         dto.setCheckedInAt(entry.getCheckedInAt());
         dto.setInProgressAt(entry.getInProgressAt());
         dto.setServedAt(entry.getServedAt());
+        visitRepository.findByQueueEntryId(entry.getId()).ifPresent(v -> dto.setVisitId(v.getId()));
         return dto;
     }
 
-    private QueueEntry updateStatus(UUID tenantId, UUID queueId, QueueEntry.Status to, java.util.function.Consumer<QueueEntry> extraUpdater) {
+    private QueueEntry loadEntry(UUID tenantId, UUID queueId) {
         QueueEntry entry = queueRepository.findById(queueId)
                 .orElseThrow(() -> new QueueEntryNotFoundException("Queue entry not found"));
-
         if (!entry.getTenant().getId().equals(tenantId))
             throw new TenantMismatchException("Tenant mismatch");
+        return entry;
+    }
 
+    /** A no-show or removed queue entry cancels its open visit and abandons the visit's consultation draft. */
+    private void cancelLinkedVisit(QueueEntry entry) {
+        visitRepository.findByQueueEntryId(entry.getId())
+                .filter(v -> v.getStatus() == Visit.Status.OPEN)
+                .ifPresent(v -> {
+                    v.setStatus(Visit.Status.CANCELLED);
+                    v.setUpdatedAt(LocalDateTime.now());
+                    visitRepository.save(v);
+                    visitConsultationService.markAbandoned(v.getId());
+                });
+    }
+
+    private QueueEntry updateStatus(UUID tenantId, UUID queueId, QueueEntry.Status to, java.util.function.Consumer<QueueEntry> extraUpdater) {
+        return updateStatus(loadEntry(tenantId, queueId), to, extraUpdater);
+    }
+
+    private QueueEntry updateStatus(QueueEntry entry, QueueEntry.Status to, java.util.function.Consumer<QueueEntry> extraUpdater) {
         List<QueueEntry.Status> allowed = ALLOWED_TRANSITIONS.get(entry.getStatus());
         if (!allowed.contains(to)) {
             throw new InvalidStatusTransitionException(
@@ -121,27 +106,61 @@ public class QueueServiceImpl implements QueueService {
 
     @Override
     public QueueResponseDto startConsultation(UUID tenantId, UUID currentUserId, UUID queueId) {
-        QueueEntry entry = updateStatus(tenantId, queueId, QueueEntry.Status.IN_PROGRESS,
-                e -> e.setInProgressAt(LocalDateTime.now()));
-        return mapToDto(entry);
+        QueueEntry entry = loadEntry(tenantId, queueId);
+        Visit visit = visitRepository.findByQueueEntryId(entry.getId())
+                .orElseThrow(() -> new InvalidRequestException("This queue entry has no visit"));
+
+        // Calling start again (a retry) on a consultation already in progress is allowed and changes nothing
+        if (entry.getStatus() != QueueEntry.Status.IN_PROGRESS) {
+            updateStatus(entry, QueueEntry.Status.IN_PROGRESS, e -> e.setInProgressAt(LocalDateTime.now()));
+        }
+
+        UUID prescriptionId = prescriptionRepository.findByVisitId(visit.getId())
+                .map(Prescription::getId)
+                .orElseGet(() -> {
+                    PrescriptionRequestDto request = new PrescriptionRequestDto();
+                    request.setVisitId(visit.getId());
+                    request.setPatientId(visit.getPatient().getId());
+                    return prescriptionService.createPrescription(tenantId, currentUserId, request);
+                });
+
+        UUID billId = billRepository.findByPrescription_Id(prescriptionId)
+                .map(Bill::getId)
+                .orElseGet(() -> {
+                    BillCreateDto request = new BillCreateDto();
+                    request.setVisitId(visit.getId());
+                    return billService.createBill(tenantId, currentUserId, request);
+                });
+
+        QueueResponseDto dto = mapToDto(entry);
+        dto.setVisitId(visit.getId());
+        dto.setPrescriptionId(prescriptionId);
+        dto.setBillId(billId);
+        return dto;
     }
 
     @Override
     public QueueResponseDto serve(UUID tenantId, UUID currentUserId, UUID queueId) {
-        QueueEntry entry = updateStatus(tenantId, queueId, QueueEntry.Status.SERVED,
-                e -> e.setServedAt(LocalDateTime.now()));
+        QueueEntry entry = loadEntry(tenantId, queueId);
+        // Completing the consultation already serves the entry; a second serve (old tab, retry) is harmless
+        if (entry.getStatus() == QueueEntry.Status.SERVED) {
+            return mapToDto(entry);
+        }
+        updateStatus(entry, QueueEntry.Status.SERVED, e -> e.setServedAt(LocalDateTime.now()));
         return mapToDto(entry);
     }
 
     @Override
     public QueueResponseDto markNoShow(UUID tenantId, UUID currentUserId, UUID queueId) {
         QueueEntry entry = updateStatus(tenantId, queueId, QueueEntry.Status.NO_SHOW, null);
+        cancelLinkedVisit(entry);
         return mapToDto(entry);
     }
 
     @Override
     public QueueResponseDto remove(UUID tenantId, UUID currentUserId, UUID queueId) {
         QueueEntry entry = updateStatus(tenantId, queueId, QueueEntry.Status.REMOVED, null);
+        cancelLinkedVisit(entry);
         return mapToDto(entry);
     }
 

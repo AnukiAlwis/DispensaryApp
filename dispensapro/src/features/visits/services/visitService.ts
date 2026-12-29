@@ -1,5 +1,5 @@
 import apiClient from "../../../services/apiClient";
-import { Visit, VisitRequestDto, VisitResponseDto } from "../types";
+import { Visit, VisitBookingResponse, VisitRequestDto } from "../types";
 
 export const visitService = {
   /**
@@ -15,11 +15,10 @@ export const visitService = {
   },
 
   /**
-   * Creates a new visit entry by calling the backend API.
-   * @param data The visit details including patientId and doctorId.
-   * @returns A promise resolving to the created VisitResponseDto.
+   * Books a patient: the backend creates the visit and its queue entry together, linked.
+   * @returns The new visit id, queue entry id and queue number.
    */
-  create: async (data: VisitRequestDto): Promise<VisitResponseDto> => {
+  create: async (data: VisitRequestDto): Promise<VisitBookingResponse> => {
     const res = await apiClient.post("/visits", data);
     return res.data;
   },

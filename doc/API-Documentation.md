@@ -870,43 +870,18 @@ Retrieves medicines for a prescription, sorted by frequency (highest to lowest) 
 
 ## Queue Management API
 
-### Create Queue Entry
+### Create Queue Entry (blocked)
 **POST** `/queue`
 
-Adds a patient to the consultation queue.
-
-**Request Body:**
-```json
-{
-  "patientId": "550e8400-e29b-41d4-a716-446655440000",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440001",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL"
-}
-```
+A queue entry is never created on its own. Booking a patient with **POST** `/visits` creates the visit and its queue entry together.
 
 **Response:**
 ```
-201 Created
-Location: /queue/{queueId}
+410 Gone
 ```
 ```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "patientId": "550e8400-e29b-41d4-a716-446655440001",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
-  "status": "WAITING",
-  "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T09:00:00"
-}
+{ "error": "Use POST /visits" }
 ```
-
-**Status Codes:**
-- `201` - Queue entry created successfully
-- `400` - Invalid request data
 
 ---
 
@@ -945,57 +920,49 @@ Marks a patient as checked-in for consultation.
 ### Start Consultation
 **PATCH** `/queue/{id}/start`
 
-Marks consultation as started for a patient.
+Starts the consultation in one step: the queue entry becomes `IN_PROGRESS`, and the prescription and bill of the entry's own visit are found or created. Calling it again on an entry that is already `IN_PROGRESS` returns the same ids and creates nothing (safe to retry).
+
+**Required Permission:** `QUEUE_MANAGE`
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
 
-**Response:**
+**Response:** the queue entry, plus the ids of its visit, prescription and bill
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "patientId": "550e8400-e29b-41d4-a716-446655440001",
   "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
   "status": "IN_PROGRESS",
   "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T09:30:00"
+  "queueDate": "2026-12-29",
+  "inProgressAt": "2026-12-29T09:30:00",
+  "visitId": "550e8400-e29b-41d4-a716-446655440010",
+  "prescriptionId": "550e8400-e29b-41d4-a716-446655440011",
+  "billId": "550e8400-e29b-41d4-a716-446655440012"
 }
 ```
 
 **Status Codes:**
-- `200` - Consultation started successfully
+- `200` - Consultation started (or was already started)
+- `400` - "This queue entry has no visit" (an entry made before visits and queue entries were linked), or the entry is not checked in
 - `404` - Queue entry not found
 
 ---
 
-### Complete Consultation
+### Serve Queue Entry
 **PATCH** `/queue/{id}/serve`
 
-Marks consultation as completed for a patient.
+Marks the queue entry `SERVED`. Normally not needed: completing the consultation (**POST** `/visits/{visitId}/consultation/complete`) closes the visit and serves its queue entry in the same step. Serving an entry that is already `SERVED` returns it unchanged.
+
+**Required Permission:** `QUEUE_MANAGE`
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
 
-**Response:**
-```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "patientId": "550e8400-e29b-41d4-a716-446655440001",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
-  "status": "COMPLETED",
-  "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T10:00:00"
-}
-```
-
 **Status Codes:**
-- `200` - Consultation completed successfully
+- `200` - Entry served (or already served)
+- `400` - Entry is not in progress
 - `404` - Queue entry not found
 
 ---
@@ -1003,7 +970,7 @@ Marks consultation as completed for a patient.
 ### Mark No Show
 **PATCH** `/queue/{id}/no-show`
 
-Marks a patient as no-show for their appointment.
+Marks a patient as no-show. The entry's visit, if still `OPEN`, becomes `CANCELLED` and its consultation draft is abandoned.
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
@@ -1032,7 +999,7 @@ Marks a patient as no-show for their appointment.
 ### Remove from Queue
 **PATCH** `/queue/{id}/remove`
 
-Removes a patient from the queue.
+Removes a patient from the queue. The entry's visit, if still `OPEN`, becomes `CANCELLED` and its consultation draft is abandoned.
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
@@ -1753,19 +1720,18 @@ Retrieves the daily summary for the current user (doctor) for today's date.
 
 ## Visit Management API
 
-### Create Visit
+### Book a Visit
 **POST** `/visits`
 
-Creates a new patient visit record.
+Books a patient for today: creates the queue entry (status `BOOKED`, next queue number for the doctor) and the visit (status `OPEN`, doctor fee from the doctor's charge) together, linked, in one transaction. If anything fails, nothing is saved.
+
+**Required Permission:** `VISIT_BOOK`
 
 **Request Body:**
 ```json
 {
   "patientId": "550e8400-e29b-41d4-a716-446655440000",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440001",
-  "visitType": "CONSULTATION",
-  "chiefComplaint": "Headache and fever",
-  "notes": "Patient reports symptoms for 3 days"
+  "doctorId": "550e8400-e29b-41d4-a716-446655440001"
 }
 ```
 
@@ -1775,12 +1741,19 @@ Creates a new patient visit record.
 Location: /visits/{visitId}
 ```
 ```json
-"VISIT-2024-001"
+{
+  "visitId": "550e8400-e29b-41d4-a716-446655440010",
+  "queueId": "550e8400-e29b-41d4-a716-446655440020",
+  "queueNumber": 3
+}
 ```
 
 **Status Codes:**
-- `201` - Visit created successfully
-- `400` - Invalid request data
+- `201` - Booked
+- `400` - "Not a doctor" (the chosen user has no `DOCTOR` role), or invalid request data
+- `403` - User lacks `VISIT_BOOK`
+- `404` - Patient or doctor not found (also for another clinic's patient or doctor)
+- `409` - "Patient already in queue for this doctor today" (an earlier entry is still booked, waiting or in progress)
 
 ---
 
@@ -1792,12 +1765,15 @@ Retrieves visit details by ID.
 **Path Parameters:**
 - `id` (UUID) - Visit ID
 
-**Response:**
+**Response:** (`queueEntryId`, `queueNumber` and `queueStatus` come from the visit's queue entry; they are `null` for an older visit that has no queue entry. The same three fields are on every visit returned by **PUT** `/visits/{id}/status` and **GET** `/visits`.)
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "patientId": "550e8400-e29b-41d4-a716-446655440001",
   "doctorId": "550e8400-e29b-41d4-a716-446655440002",
+  "queueEntryId": "550e8400-e29b-41d4-a716-446655440020",
+  "queueNumber": 3,
+  "queueStatus": "CHECKED_IN_WAITING",
   "visitType": "CONSULTATION",
   "status": "ACTIVE",
   "chiefComplaint": "Headache and fever",
@@ -1816,7 +1792,7 @@ Retrieves visit details by ID.
 ### Update Visit Status
 **PUT** `/visits/{id}/status`
 
-Updates the status of a visit.
+Updates the status of a visit. Cancelling a visit also removes its queue entry if it is still `BOOKED` or `CHECKED_IN_WAITING`; cancelling is refused while the queue entry is `IN_PROGRESS` ("Consultation in progress; finish or abandon it first", 400).
 
 **Path Parameters:**
 - `id` (UUID) - Visit ID

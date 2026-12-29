@@ -81,10 +81,9 @@ export default function BillingModal({
 
       if (billData.patientId) {
         try {
+          // The bill's own visit (the list carries the visit notes), not the patient's newest visit
           const visits = await visitService.getAllByPatientId(billData.patientId);
-          if (visits && visits.length > 0) {
-            setVisit(visits[0]);
-          }
+          setVisit(visits?.find((v) => v.id === billData.visitId) ?? null);
         } catch (visitErr) {
           console.error("Error loading visits:", visitErr);
         }

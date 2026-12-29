@@ -34,6 +34,7 @@ class VisitConsultationServiceImplTest {
     @Mock VisitNoteRepository visitNoteRepository;
     @Mock PrescriptionRepository prescriptionRepository;
     @Mock BillService billService;
+    @Mock QueueEntryRepository queueEntryRepository;
 
     VisitConsultationServiceImpl service;
 
@@ -47,7 +48,7 @@ class VisitConsultationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new VisitConsultationServiceImpl(consultationRepository, visitRepository, userRepository,
-                visitNoteRepository, prescriptionRepository, billService);
+                visitNoteRepository, prescriptionRepository, billService, queueEntryRepository);
 
         tenant = new Tenant();
         tenant.setId(tenantId);
@@ -247,6 +248,20 @@ class VisitConsultationServiceImplTest {
         verify(billService).updateDiscounts(eq(tenantId), eq(userId), eq(bill.getId()),
                 argThat(d -> d.getDoctorDiscountPct() == 10 && d.getPharmacyDiscountPct() == 5
                         && d.getTreatmentDiscountPct() == 15));
+    }
+
+    @Test
+    void completeAlsoServesTheVisitsQueueEntry() {
+        QueueEntry entry = QueueEntry.builder().id(UUID.randomUUID()).status(QueueEntry.Status.IN_PROGRESS).build();
+        visit.setQueueEntry(entry);
+        givenBillFor(currentBill());
+
+        service.complete(tenantId, userId, visitId);
+
+        assertEquals(Visit.Status.CLOSED, visit.getStatus());
+        assertEquals(QueueEntry.Status.SERVED, entry.getStatus());
+        assertNotNull(entry.getServedAt());
+        verify(queueEntryRepository).save(entry);
     }
 
     private BillResponseDto currentBill() {

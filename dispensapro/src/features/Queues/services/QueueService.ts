@@ -2,15 +2,6 @@ import apiClient from "../../../services/apiClient";
 import { Queue } from "../types";
 
 export const queueService = {
-  create: async (data: {
-    patientId: string;
-    doctorId: string;
-    remarks?: string;
-  }): Promise<Queue> => {
-    const res = await apiClient.post("/queue", data);
-    return res.data;
-  },
-
   getAll: async (doctorId?: string): Promise<Queue[]> => {
     const url = doctorId ? `/queue?doctorId=${doctorId}` : "/queue";
     const res = await apiClient.get(url);
@@ -22,6 +13,7 @@ export const queueService = {
     return res.data;
   },
 
+  /** Starts the consultation; the response carries visitId, prescriptionId and billId. Safe to repeat. */
   start: async (queueId: string): Promise<Queue> => {
     const res = await apiClient.patch(`/queue/${queueId}/start`);
     return res.data;

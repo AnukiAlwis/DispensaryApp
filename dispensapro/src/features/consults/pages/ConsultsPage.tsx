@@ -231,15 +231,15 @@ export default function ConsultsPage() {
         return;
       }
 
-      const visits = await visitService.getAllByPatientId(inProgressQueue.patientId);
-      if (!visits || visits.length === 0) {
-        console.error("No visits found for patient during resume");
-        setIsResuming(false);
+      // The queue entry's own visit, never a guess from the patient's visit list
+      const visitId = inProgressQueue.visitId;
+      if (!visitId) {
+        setResumeError("This queue entry has no visit");
         return;
       }
 
-      const latestVisit = visits[0];
-      const prescription = await prescriptionService.getByVisitId(latestVisit.id);
+      const visits = await visitService.getAllByPatientId(inProgressQueue.patientId);
+      const prescription = await prescriptionService.getByVisitId(visitId);
       const bill = await billingService.getByPrescriptionId(prescription.id);
       const items = await prescriptionService.getItems(prescription.id);
       const patient = await patientService.getById(inProgressQueue.patientId);
@@ -257,7 +257,7 @@ export default function ConsultsPage() {
       dispatch(startSession({
         queueId: inProgressQueue.id,
         patientId: inProgressQueue.patientId,
-        visitId: latestVisit.id,
+        visitId,
         prescriptionId: prescription.id,
         billId: bill.id,
       }));
@@ -296,7 +296,7 @@ export default function ConsultsPage() {
       dispatch(startSession({
         queueId: result.queue.id,
         patientId: result.queue.patientId,
-        visitId: result.prescription.visitId,
+        visitId: result.queue.visitId!,
         prescriptionId: result.prescription.id,
         billId: result.bill.id,
       }));

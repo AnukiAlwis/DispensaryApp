@@ -12,7 +12,6 @@ import { useState } from "react";
 import { Patient } from "../../patients/types";
 import { useDoctors } from "../../users/hooks/useDoctors";
 import { useCreateVisit } from "../hooks/useVisit";
-import { useQueue } from "../../Queues/hooks/useQueue";
 import { Queue } from "../../Queues/types";
 
 interface VisitFormValues {
@@ -30,7 +29,6 @@ export default function CreateVisitForm({
   onClose,
 }: CreateVisitFormProps) {
   const { doctors, loading: loadingDoctors } = useDoctors();
-  const { addQueue } = useQueue();
   const { isCreating, createVisit } = useCreateVisit();
 
   const [form, setForm] = useState<VisitFormValues>({
@@ -48,8 +46,7 @@ export default function CreateVisitForm({
     if (!patient?.id || !isFormValid || isCreating) return;
     setSubmitError(null);
     try {
-      const queue = await addQueue({ patientId: patient.id, doctorId: form.doctorId });
-      await createVisit({ patientId: patient.id, doctorId: form.doctorId });
+      const queue = await createVisit({ patientId: patient.id, doctorId: form.doctorId });
       onClose(queue);
     } catch (err: any) {
       const message =

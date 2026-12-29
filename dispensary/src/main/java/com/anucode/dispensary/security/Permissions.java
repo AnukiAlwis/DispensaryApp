@@ -30,6 +30,8 @@ public final class Permissions {
     // Visits feature permissions
     public static final String VISIT_VIEW = "VISIT_VIEW";
     public static final String VISIT_EDIT = "VISIT_EDIT";
+    /** Book a patient: creates the queue entry and the visit together. */
+    public static final String VISIT_BOOK = "VISIT_BOOK";
 
     // Users feature permissions
     public static final String USER_MANAGE = "USER_MANAGE";

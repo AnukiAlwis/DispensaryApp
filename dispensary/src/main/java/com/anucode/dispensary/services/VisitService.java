@@ -1,15 +1,12 @@
 package com.anucode.dispensary.services;
 
 import com.anucode.dispensary.dtos.VisitNoteResponseDto;
-import com.anucode.dispensary.dtos.VisitRequestDto;
 import com.anucode.dispensary.dtos.VisitResponseDto;
 
 import java.util.List;
 import java.util.UUID;
 
 public interface VisitService {
-
-    String createVisit(UUID tenantId, UUID currentUserId, VisitRequestDto requestDto);
 
     VisitResponseDto getVisitById(UUID tenantId, UUID visitId);
 

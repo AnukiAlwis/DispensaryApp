@@ -30,6 +30,7 @@ export type Permission =
   | "QUEUE_VIEW"
   | "VISIT_VIEW"
   | "VISIT_EDIT"
+  | "VISIT_BOOK"
   | "USER_MANAGE"
   | "USER_VIEW"
   | "ROLE_MANAGE"

@@ -7,8 +7,8 @@ import { billingService } from "../services/billingService";
 import { consultationDraftService } from "../services/consultationDraftService";
 import { InitiationCascadeResult, FinalizationCascadeResult } from "../types";
 
-export const FINALIZATION_STEPS = 4;
-export const INITIATION_STEPS = 3;
+export const FINALIZATION_STEPS = 3;
+export const INITIATION_STEPS = 2;
 
 interface UseConsultationResult {
   isInitiating: boolean;
@@ -59,13 +59,6 @@ export const useConsultation = (): UseConsultationResult => {
     }
   });
 
-  const serveMutation = useMutation({
-    mutationFn: (queueId: string) => queueService.serve(queueId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["summary", "today"] });
-    }
-  });
-
   const initiateConsultation = async (
     queueId: string,
     patientId: string
@@ -77,32 +70,23 @@ export const useConsultation = (): UseConsultationResult => {
     const steps = [
       "Starting consultation",
       "Loading patient history",
-      "Creating prescription",
     ];
 
     try {
+      // One backend call starts the queue entry and gets or creates the prescription and bill of
+      // this queue entry's own visit. It is safe to repeat, so Retry simply calls it again.
       setCascadeStep(1);
       const queue = await startMutation.mutateAsync(queueId);
-
-      setCascadeStep(2);
-      const visits = await visitService.getAllByPatientId(patientId);
-
-      const latestVisit = visits && visits.length > 0 ? visits[0] : null;
-      if (!latestVisit) {
-        throw new Error("No visit found for patient");
+      if (!queue.visitId || !queue.prescriptionId || !queue.billId) {
+        throw new Error("This queue entry has no visit");
       }
 
-      setCascadeStep(3);
-      const prescription = await prescriptionService.create({
-        visitId: latestVisit.id,
-        patientId,
-      });
-
-      setCascadeStep(3); // bill is created as part of step 3
-      const bill = await billingService.create({
-        visitId: latestVisit.id,
-        patientId,
-      });
+      setCascadeStep(2);
+      const [visits, prescription, bill] = await Promise.all([
+        visitService.getAllByPatientId(patientId),
+        prescriptionService.getById(queue.prescriptionId),
+        billingService.getById(queue.billId),
+      ]);
 
       setCascadeStep(0);
       setIsInitiating(false);
@@ -110,7 +94,7 @@ export const useConsultation = (): UseConsultationResult => {
     } catch (err: any) {
       const errorMessage = `Failed at step ${cascadeStep}: ${
         steps[cascadeStep - 1]
-      }. ${err.message || "Unknown error"}`;
+      }. ${err.response?.data?.error || err.message || "Unknown error"}`;
       setError(errorMessage);
       setIsInitiating(false);
       return null;
@@ -131,11 +115,11 @@ export const useConsultation = (): UseConsultationResult => {
       "Saving consultation record",
       "Calculating bill",
       "Locking prescription",
-      "Completing consultation",
     ];
 
     try {
       setCascadeStep(1);
+      // Completing also closes the visit and marks its queue entry served, in one backend step.
       // On a retry the record may already be completed; completing twice is rejected by the server.
       const draft = await consultationDraftService.get(visitId);
       if (draft.status !== "COMPLETED") {
@@ -147,9 +131,7 @@ export const useConsultation = (): UseConsultationResult => {
 
       setCascadeStep(3);
       await prescriptionService.updateStatus(prescriptionId, "ISSUED");
-
-      setCascadeStep(4);
-      await serveMutation.mutateAsync(queueId);
+      queryClient.invalidateQueries({ queryKey: ["summary", "today"] });
 
       setCascadeStep(0);
       setIsFinalizing(false);

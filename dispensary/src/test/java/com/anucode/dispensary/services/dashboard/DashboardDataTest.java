@@ -222,8 +222,10 @@ class DashboardDataTest {
     @Test
     void theConsultationInProgressNowIsMarkedAndListedOnce() {
         Patient nuwan = patient(clinicA, "Nuwan", "Bandara");
-        queued(drNimal, nuwan, QueueEntry.Status.IN_PROGRESS, 3, NOW.minusMinutes(30), NOW.minusMinutes(10));
+        QueueEntry entry = queued(drNimal, nuwan, QueueEntry.Status.IN_PROGRESS, 3, NOW.minusMinutes(30), NOW.minusMinutes(10));
         Visit today = visit(drNimal, nuwan, NOW.minusMinutes(10), Visit.Status.OPEN);
+        today.setQueueEntry(entry);
+        em.flush();
         consultation(today, VisitConsultation.Status.ACTIVE, null);
         Prescription p = prescription(today);
         em.persist(PrescriptionItem.builder().prescription(p).medicine(paracetamol).qtyPrescribed(5).build());

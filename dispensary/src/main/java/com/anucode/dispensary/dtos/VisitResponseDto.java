@@ -19,6 +19,11 @@ public class VisitResponseDto {
     private String status;
     private BigDecimal doctorFee;
 
+    /** The queue entry the visit was booked with; the three fields are null for an unlinked (older) visit. */
+    private UUID queueEntryId;
+    private Integer queueNumber;
+    private String queueStatus;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private UUID createdById;

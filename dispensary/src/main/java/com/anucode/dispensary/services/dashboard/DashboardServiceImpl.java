@@ -90,17 +90,12 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public DoctorUnfinishedDto doctorUnfinished(UUID tenantId, UUID doctorId) {
-        LocalDate today = now().toLocalDate();
-        // The patient in consultation right now, so their item can say so and open the workspace
-        Set<UUID> inConsultationNow = queries.queueEntries(tenantId, today, today).stream()
-                .filter(q -> doctorId.equals(q.doctorId()) && q.status() == QueueEntry.Status.IN_PROGRESS)
-                .map(QueueRow::patientId)
-                .collect(Collectors.toSet());
+        // The visit in consultation right now (its own queue entry is in progress), so its item can say so
+        Set<UUID> inConsultationNow = queries.visitsInConsultation(tenantId, doctorId);
 
         Map<UUID, UnfinishedItemDto> byVisit = new LinkedHashMap<>();
         for (ConsultRow c : queries.activeConsultations(tenantId, doctorId)) {
-            boolean now = inConsultationNow.contains(c.patientId())
-                    && c.visitCreatedAt() != null && c.visitCreatedAt().toLocalDate().equals(today);
+            boolean now = inConsultationNow.contains(c.visitId());
             byVisit.put(c.visitId(), new UnfinishedItemDto("CONSULTATION_NOT_COMPLETED", c.visitId(),
                     c.patientId(), c.patientName(), c.visitCreatedAt(), now));
         }
