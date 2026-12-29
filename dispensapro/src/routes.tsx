@@ -19,6 +19,7 @@ import LoginPage from "./pages/LoginPage";
 import AccessDeniedPage from "./pages/AccessDeniedPage";
 import ChangePasswordPage from "./pages/ChangePasswordPage";
 import UsersPage from "./features/users/pages/UsersPage";
+import RoleManagement from "./features/users/components/RoleManagement";
 
 export const router = createBrowserRouter([
   {
@@ -42,7 +43,7 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ), // Protected layout with sidebar + top summary
     children: [
-      { index: true, element: <HomeRedirect /> }, // Dashboard for doctors and owners, Patients for everyone else
+      { index: true, element: <HomeRedirect /> }, // First page the user may open: dashboard, patients, roles or users
       { path: "dashboard", element: <ProtectedRoute anyPermission={["DASHBOARD_DOCTOR_VIEW", "DASHBOARD_OWNER_VIEW"]}><DashboardPage /></ProtectedRoute> },
       { path: "patients", element: <ProtectedRoute requiredPermission="PATIENT_VIEW"><PatientsPage /></ProtectedRoute> },
       { path: "visits", element: <ProtectedRoute requiredPermission="VISIT_VIEW"><VisitsPage /></ProtectedRoute> },
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
       { path: "pharmacy/supply", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><SupplyManagementPage /></ProtectedRoute> },
 
       { path: "users", element: <ProtectedRoute requiredPermission="USER_MANAGE"><UsersPage /></ProtectedRoute> },
+      { path: "roles", element: <ProtectedRoute requiredPermission="ROLE_MANAGE"><RoleManagement /></ProtectedRoute> },
 
       { path: "settings", element: <ProtectedRoute requiredPermission="CLINICAL_TERMS_MANAGE"><SettingsPage /></ProtectedRoute> },
     ],

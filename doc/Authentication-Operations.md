@@ -279,6 +279,7 @@ and restart the backend. Starter words the clinic does not have yet are added; w
 
 - **DOCTOR** gets `DASHBOARD_DOCTOR_VIEW` (the My day tab: only their own patients, fees and discounts).
 - **OWNER** is a system role with `DASHBOARD_OWNER_VIEW` (the Clinic tab: the whole clinic's money, patient flow and doctor performance). ADMIN does not get it.
+- **ADMIN** manages users and roles only: no `PATIENT_VIEW` and no `VISIT_BOOK` (bug 9, 2026-12-29). The backend removes both from the ADMIN system role on every startup, so existing databases are fixed by a restart. After login an admin lands on **Roles**. A person who is admin and also works the front desk needs a second role (for example RECEPTIONIST).
 - A doctor who owns the clinic holds both roles: add OWNER to their roles in user management. They see both tabs, My day first.
 - The demo user `owner` / `password123` (OWNER only) is seeded for HMA001.
 - Both permissions are granted to their roles once, when the permission is first created. If an administrator removes one from a role, a restart does not add it back. Users sign in again to pick up a change.

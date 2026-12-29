@@ -20,6 +20,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FrontHandIcon from "@mui/icons-material/FrontHand";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
+import AdminPanelSettingsOutlinedIcon from "@mui/icons-material/AdminPanelSettingsOutlined";
 import DashboardOutlinedIcon from "@mui/icons-material/DashboardOutlined";
 import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
@@ -77,6 +78,7 @@ export default function Sidebar({ isMobile, open, onToggle }: SidebarProps) {
     { label: "Dispense & Billing", path: "/dispensing", icon: <LocalPharmacyIcon />, permission: "PRESCRIPTION_DISPENSE" },
     { label: "Consults", path: "/consults", icon: <AssignmentIcon />, permission: "CONSULT_VIEW" },
     { label: "Users", path: "/users", icon: <ManageAccountsOutlinedIcon />, permission: "USER_MANAGE" },
+    { label: "Roles", path: "/roles", icon: <AdminPanelSettingsOutlinedIcon />, permission: "ROLE_MANAGE" },
   ];
 
   const drawerContent = (

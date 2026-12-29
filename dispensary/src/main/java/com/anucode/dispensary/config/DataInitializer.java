@@ -60,8 +60,12 @@ public class DataInitializer implements CommandLineRunner {
             grantToSystemRoles(Permissions.DASHBOARD_OWNER_VIEW, "OWNER");
         }
         if (visitBookPermissionIsNew) {
-            grantToSystemRoles(Permissions.VISIT_BOOK, "ADMIN", "DOCTOR", "NURSE", "RECEPTIONIST");
+            grantToSystemRoles(Permissions.VISIT_BOOK, "DOCTOR", "NURSE", "RECEPTIONIST");
         }
+
+        // Admin manages users and roles only: no patient data, so no booking either (bug 9).
+        // System roles cannot be edited in the app, so this is safe to run on every startup.
+        revokeFromSystemRole("ADMIN", Permissions.PATIENT_VIEW, Permissions.VISIT_BOOK);
         
         // Migrate existing users from old role column to new user_role table
         migrateExistingUsers();
@@ -185,7 +189,6 @@ public class DataInitializer implements CommandLineRunner {
     private void seedSystemRoles() {
         // Create system roles with their default permissions (Source of Truth from authorizationStory.md)
         Role adminRole = createSystemRoleIfNotExists("ADMIN", Set.of(
-            "PATIENT_VIEW",
             "USER_VIEW", "USER_MANAGE",
             "ROLE_MANAGE"
         ));
@@ -236,6 +239,18 @@ public class DataInitializer implements CommandLineRunner {
             }
         }
         return null;
+    }
+
+    private void revokeFromSystemRole(String roleName, String... permissionCodes) {
+        roleRepository.findByNameAndTenantIsNull(roleName).ifPresent(role -> {
+            Set<String> codes = Set.of(permissionCodes);
+            Set<Permission> permissions = new HashSet<>(role.getPermissions());
+            if (permissions.removeIf(p -> codes.contains(p.getCode()))) {
+                role.setPermissions(permissions);
+                roleRepository.save(role);
+                log.info("Removed {} from system role {}", codes, roleName);
+            }
+        });
     }
 
     private void grantToSystemRoles(String permissionCode, String... roleNames) {

@@ -1,9 +1,21 @@
 import { Navigate } from "react-router-dom";
-import { useHasAnyPermission } from "../../../hooks/usePermissions";
+import { useHasAnyPermission, useHasPermission } from "../../../hooks/usePermissions";
 import { DOCTOR_PERMISSION, OWNER_PERMISSION } from "./DashboardPage";
 
-/** After signing in: users who can see a dashboard land on it; everyone else keeps the Patients page. */
+/**
+ * After signing in, open the first page the user may see: a dashboard, then Patients,
+ * then Roles and Users (an admin manages accounts and sees no patients).
+ */
 export default function HomeRedirect() {
   const canSeeDashboard = useHasAnyPermission([DOCTOR_PERMISSION, OWNER_PERMISSION]);
-  return <Navigate to={canSeeDashboard ? "/dashboard" : "/patients"} replace />;
+  const canSeePatients = useHasPermission("PATIENT_VIEW");
+  const canManageRoles = useHasPermission("ROLE_MANAGE");
+  const canManageUsers = useHasPermission("USER_MANAGE");
+
+  const target = canSeeDashboard ? "/dashboard"
+    : canSeePatients ? "/patients"
+    : canManageRoles ? "/roles"
+    : canManageUsers ? "/users"
+    : "/access-denied";
+  return <Navigate to={target} replace />;
 }

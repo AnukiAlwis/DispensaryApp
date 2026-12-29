@@ -17,16 +17,13 @@ import {
   TableRow,
   Paper,
   IconButton,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
 import { listRoles, listPermissions, createRole, updateRole, deleteRole, RoleDto, PermissionDto, CreateRoleRequest } from '../../../services/roleApiService';
 import { Can } from '../../../components/Can';
+import PageHeader from '../../../components/PageHeader';
 
 export default function RoleManagement() {
   const [roles, setRoles] = useState<RoleDto[]>([]);
@@ -123,18 +120,11 @@ export default function RoleManagement() {
 
   return (
     <Box>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography variant="h5">Role Management</Typography>
-        <Can permission="ROLE_MANAGE">
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => handleOpenDialog()}
-          >
-            Create Role
-          </Button>
-        </Can>
-      </Box>
+      <PageHeader
+        title="Roles"
+        subtitle="See what each role can do. System roles are fixed; your clinic's own roles can be added, changed and deleted."
+        action={{ label: "Create role", onClick: () => handleOpenDialog(), icon: <AddIcon /> }}
+      />
 
       <TableContainer component={Paper}>
         <Table>
