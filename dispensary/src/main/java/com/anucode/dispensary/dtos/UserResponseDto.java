@@ -26,7 +26,11 @@ public class UserResponseDto {
     private UUID tenantId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Boolean isActive;
+    private Boolean mustChangePassword;
 
-    // Getters & Setters
+    /** Only in the create response: shown once to the admin, never stored in plain text. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String temporaryPassword;
 }
 

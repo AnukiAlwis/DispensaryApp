@@ -19,5 +19,11 @@ public interface UserService {
     void assignRole(UUID tenantId, UUID userId, UUID roleId);
 
     void unassignRole(UUID tenantId, UUID userId, UUID roleId);
+
+    /** New temporary password, forced change, sessions revoked, reset recorded. Another clinic's user: not found. */
+    com.anucode.dispensary.dtos.TemporaryPasswordResponse resetPassword(UUID tenantId, UUID userId, UUID resetById);
+
+    /** Activate or deactivate; deactivating revokes sessions and is refused for the acting user's own account. */
+    UserResponseDto setActive(UUID tenantId, UUID userId, boolean active, UUID actingUserId);
 }
 

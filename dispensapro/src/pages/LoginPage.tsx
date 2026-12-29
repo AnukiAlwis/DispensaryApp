@@ -4,7 +4,7 @@ import { useDispatch } from 'react-redux';
 import { Box, Typography, TextField, Alert, CircularProgress } from '@mui/material';
 import ElevatedCard from '../components/ElevatedCard';
 import { Button } from '../components/Button';
-import { login } from '../services/authApiService';
+import { login, toUserDetails } from '../services/authApiService';
 import { getTenantCode } from '../utils/tenant';
 import { setTokens } from '../utils/auth';
 import { setUserDetails } from '../store/userSlice';
@@ -38,28 +38,21 @@ const LoginPage: React.FC = () => {
       }));
       
       // Store user details in Redux
-      dispatch(setUserDetails({
-        id: response.user.id,
-        username: response.user.username,
-        fullName: response.user.fullName,
-        email: response.user.email ?? '',
-        phone: response.user.phone ?? '',
-        roles: response.user.roles || [],
-        permissions: response.user.permissions || [],
-        displayPosition: response.user.displayPosition,
-        doctorCharge: response.user.doctorCharge,
-        tenantId: response.user.tenantId,
-        createdAt: response.user.createdAt,
-        updatedAt: response.user.updatedAt,
-      }));
+      dispatch(setUserDetails(toUserDetails(response.user)));
       
+      // A new or reset password must be changed before anything else
+      if (response.user.mustChangePassword) {
+        navigate('/change-password', { replace: true });
+        return;
+      }
+
       // Fetch today's summary immediately on login
       summaryService.getTodaySummary();
 
       // Redirect to dashboard
       navigate('/');
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Login failed. Please try again.');
+      setError(err.response?.data?.error || err.response?.data?.message || err.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }

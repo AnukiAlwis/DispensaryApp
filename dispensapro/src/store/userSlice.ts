@@ -13,6 +13,9 @@ interface UserDetails {
   tenantId?: string;
   createdAt?: string;
   updatedAt?: string;
+  mustChangePassword?: boolean;
+  passwordResetBy?: string;
+  passwordResetAt?: string;
 }
 
 interface UserState {

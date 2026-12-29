@@ -1538,17 +1538,18 @@ Retrieves all tenants in the system.
 ### Create User
 **POST** `/users`
 
-Creates a new user account.
+Creates a new user account. Requires `USER_MANAGE`.
 
-**Request Body:**
+The admin never chooses the password: the system makes a random 12-character temporary password, stores only its hash, and returns it **once** in `temporaryPassword`. The user must change it at first login. A `password` field in the request is ignored.
+
+**Request Body:** (`roles` are role objects: `id` links the role, `name` drives the doctor-charge rule; `doctorCharge` is required, 100 to 3000, only for DOCTOR)
 ```json
 {
   "username": "johndoe",
   "email": "john.doe@hospital.com",
-  "password": "SecurePass123!",
   "fullName": "John Doe",
   "phone": "+94771234567",
-  "roles": ["DOCTOR"],
+  "roles": [{ "id": "2ba7e28f-cad2-41b0-a252-878dd11f294e", "name": "DOCTOR" }],
   "displayPosition": "DOCTOR",
   "doctorCharge": 1500.00
 }
@@ -1572,13 +1573,17 @@ Location: /users/{userId}
   "doctorCharge": 1500.00,
   "tenantId": "550e8400-e29b-41d4-a716-446655440001",
   "createdAt": "2024-01-15T08:00:00",
-  "updatedAt": "2024-01-15T08:00:00"
+  "updatedAt": "2024-01-15T08:00:00",
+  "isActive": true,
+  "mustChangePassword": true,
+  "temporaryPassword": "Xy7#kPq2mN4z"
 }
 ```
 
 **Status Codes:**
 - `201` - User created successfully
 - `400` - Invalid request data
+- `409` - Username already exists for this tenant
 
 ---
 
@@ -1661,10 +1666,40 @@ Updates user information.
 
 ---
 
+### Reset Password
+**POST** `/users/{id}/reset-password`
+
+Requires `USER_MANAGE`. Gives the user a new temporary password (returned once), forces a change at next login, signs the user out everywhere, and records who reset it and when (shown to the user on the Change password page). A user of another clinic answers 404.
+
+**Response:**
+```json
+{ "temporaryPassword": "Hq4!mZ8wPa2r" }
+```
+
+**Status Codes:**
+- `200` - Password reset
+- `404` - User not found
+
+---
+
+### Deactivate / Activate User
+**PATCH** `/users/{id}/deactivate` and **PATCH** `/users/{id}/activate`
+
+Requires `USER_MANAGE`. Deactivate stops the user logging in (`401 "User account is disabled"`) and signs them out: refresh tokens stop working now, the current access token ends within 10 minutes. An admin cannot deactivate their own account. A user of another clinic answers 404.
+
+**Response:** the user (same shape as Get User) with the new `isActive`.
+
+**Status Codes:**
+- `200` - Done
+- `400` - "You cannot deactivate your own account"
+- `404` - User not found
+
+---
+
 ### List Users
 **GET** `/users`
 
-Retrieves all users with optional role filtering.
+Retrieves all users with optional role filtering. Every user response (get, update, list) also has `isActive` and `mustChangePassword`; only the create response has `temporaryPassword`.
 
 **Query Parameters:**
 - `roles` (Array, optional) - Filter by user roles
@@ -2149,15 +2184,22 @@ Authenticates a user and returns JWT tokens.
     "id": "550e8400-e29b-41d4-a716-446655440000",
     "username": "doctor",
     "fullName": "Dr. John Doe",
-    "role": "DOCTOR"
+    "roles": ["DOCTOR"],
+    "permissions": ["PATIENT_VIEW", "CONSULT_VIEW"],
+    "displayPosition": "DOCTOR",
+    "mustChangePassword": false,
+    "passwordResetBy": null,
+    "passwordResetAt": null
   }
 }
 ```
 
+**Must change password:** when the user has a new account or an admin reset their password, the response has `mustChangePassword: true`, an empty `permissions` list, and (after an admin reset) `passwordResetBy` / `passwordResetAt`. The access token is restricted: every request except `POST /api/auth/change-password`, `GET /api/auth/me` and `POST /api/auth/logout` answers `403 {"error": "Change your password first", "code": "PASSWORD_CHANGE_REQUIRED"}`. Refresh keeps the restriction until the password is changed.
+
 **Status Codes:**
 - `200` - Login successful
-- `401` - Invalid credentials
-- `404` - Tenant or user not found
+- `401` - Wrong username or password (same message for both: "Invalid username or password"), unknown tenant code, or "User account is disabled"
+- `400` - Missing or too short fields
 
 #### Refresh Token
 **POST** `/api/auth/refresh`
@@ -2188,6 +2230,27 @@ Refreshes an access token using a refresh token.
 **Status Codes:**
 - `200` - Token refreshed successfully
 - `401` - Invalid or expired refresh token
+
+#### Change Password
+**POST** `/api/auth/change-password`
+
+Any logged-in user, including one with the restricted "must change password" token.
+
+**Request Body:**
+```json
+{
+  "currentPassword": "Xy7#kPq2mN4z",
+  "newPassword": "Clinic#2027"
+}
+```
+
+**Rules for the new password:** 8 to 128 characters, an uppercase letter, a lowercase letter, a number and a symbol, not the same as the username, different from the current password. Passwords do not expire.
+
+**Response:** same shape as Login, with full permissions and `mustChangePassword: false`. All the user's other sessions are signed out (their refresh tokens stop working).
+
+**Status Codes:**
+- `200` - Password changed
+- `400` - "Current password is incorrect", or "The new password needs: ..." listing every broken rule
 
 #### Logout
 **POST** `/api/auth/logout`

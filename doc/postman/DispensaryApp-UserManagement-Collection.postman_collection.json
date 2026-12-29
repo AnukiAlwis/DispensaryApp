@@ -30,8 +30,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             },
             "description": "Login as the user configured in the environment (default: admin). Stores accessToken and refreshToken automatically."
           },
@@ -89,8 +95,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/refresh",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "refresh"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
             },
             "description": "Rotate access and refresh tokens. Updates the environment variables automatically."
           },
@@ -137,8 +149,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/logout",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "logout"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
             },
             "description": "Logout the current session and clear stored tokens."
           },
@@ -176,12 +194,65 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
             },
             "description": "Returns the currently authenticated user."
           },
           "response": []
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{temporaryPassword}}\",\n  \"newPassword\": \"Clinic#2027\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Works with the restricted token of a user who must change their password. Rules: 8+ characters with upper, lower, number and symbol; not the username. Returns a fresh login with full permissions."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "var j = pm.response.json();",
+                  "pm.environment.set('accessToken', j.accessToken);",
+                  "pm.environment.set('refreshToken', j.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         }
       ]
     },
@@ -200,8 +271,12 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/roles",
-              "host": ["{{baseUrl}}"],
-              "path": ["roles"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "roles"
+              ]
             },
             "description": "Fetches all roles and stores each system role ID in the environment. Run this once after login so user-creation requests can reference role IDs without copy-pasting UUIDs."
           },
@@ -269,10 +344,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
-            "description": "Creates a new user with the ADMIN system role. Requires USER_MANAGE permission (admin account)."
+            "description": "Creates a new user with the ADMIN system role. Requires USER_MANAGE permission (admin account). The response carries a temporary password once; the user must change it at first login."
           },
           "response": [],
           "event": [
@@ -288,6 +367,10 @@
                   "if (jsonData.id) {",
                   "    pm.environment.set('createdUserId', jsonData.id);",
                   "    console.log('Created user ID: ' + jsonData.id);",
+                  "}",
+                  "if (jsonData.temporaryPassword) {",
+                  "    pm.environment.set('temporaryPassword', jsonData.temporaryPassword);",
+                  "    console.log('Temporary password (shown once): ' + jsonData.temporaryPassword);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -315,10 +398,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
-            "description": "Creates a new user with the DOCTOR system role. doctorCharge must be between 100 and 3000."
+            "description": "Creates a new user with the DOCTOR system role. doctorCharge must be between 100 and 3000. The response carries a temporary password once; the user must change it at first login."
           },
           "response": [],
           "event": [
@@ -334,6 +421,10 @@
                   "if (jsonData.id) {",
                   "    pm.environment.set('createdUserId', jsonData.id);",
                   "    console.log('Created user ID: ' + jsonData.id);",
+                  "}",
+                  "if (jsonData.temporaryPassword) {",
+                  "    pm.environment.set('temporaryPassword', jsonData.temporaryPassword);",
+                  "    console.log('Temporary password (shown once): ' + jsonData.temporaryPassword);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -361,10 +452,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
-            "description": "Creates a new user with the NURSE system role."
+            "description": "Creates a new user with the NURSE system role. The response carries a temporary password once; the user must change it at first login."
           },
           "response": [],
           "event": [
@@ -380,6 +475,10 @@
                   "if (jsonData.id) {",
                   "    pm.environment.set('createdUserId', jsonData.id);",
                   "    console.log('Created user ID: ' + jsonData.id);",
+                  "}",
+                  "if (jsonData.temporaryPassword) {",
+                  "    pm.environment.set('temporaryPassword', jsonData.temporaryPassword);",
+                  "    console.log('Temporary password (shown once): ' + jsonData.temporaryPassword);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -407,10 +506,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
-            "description": "Creates a new user with the PHARMACIST system role."
+            "description": "Creates a new user with the PHARMACIST system role. The response carries a temporary password once; the user must change it at first login."
           },
           "response": [],
           "event": [
@@ -426,6 +529,10 @@
                   "if (jsonData.id) {",
                   "    pm.environment.set('createdUserId', jsonData.id);",
                   "    console.log('Created user ID: ' + jsonData.id);",
+                  "}",
+                  "if (jsonData.temporaryPassword) {",
+                  "    pm.environment.set('temporaryPassword', jsonData.temporaryPassword);",
+                  "    console.log('Temporary password (shown once): ' + jsonData.temporaryPassword);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -453,10 +560,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
-            "description": "Creates a new user with the RECEPTIONIST system role."
+            "description": "Creates a new user with the RECEPTIONIST system role. The response carries a temporary password once; the user must change it at first login."
           },
           "response": [],
           "event": [
@@ -472,6 +583,10 @@
                   "if (jsonData.id) {",
                   "    pm.environment.set('createdUserId', jsonData.id);",
                   "    console.log('Created user ID: ' + jsonData.id);",
+                  "}",
+                  "if (jsonData.temporaryPassword) {",
+                  "    pm.environment.set('temporaryPassword', jsonData.temporaryPassword);",
+                  "    console.log('Temporary password (shown once): ' + jsonData.temporaryPassword);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -491,8 +606,12 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
             },
             "description": "List all users for the current tenant."
           },
@@ -510,8 +629,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/users/{{createdUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["users", "{{createdUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{createdUserId}}"
+              ]
             },
             "description": "Fetch the user whose ID was stored by the last Create User request."
           },
@@ -537,10 +661,102 @@
             },
             "url": {
               "raw": "{{baseUrl}}/users/{{createdUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["users", "{{createdUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{createdUserId}}"
+              ]
             },
             "description": "Update the user whose ID was stored by the last Create User request. Only sends fields that change."
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{createdUserId}}/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{createdUserId}}",
+                "reset-password"
+              ]
+            },
+            "description": "Admin reset (USER_MANAGE): new temporary password, shown once; the user is signed out everywhere and must change it at next login. The reset is recorded."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.environment.set('temporaryPassword', pm.response.json().temporaryPassword);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate User",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{createdUserId}}/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{createdUserId}}",
+                "deactivate"
+              ]
+            },
+            "description": "USER_MANAGE. The user can no longer log in and is signed out. Refused for your own account."
+          },
+          "response": []
+        },
+        {
+          "name": "Activate User",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{createdUserId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{createdUserId}}",
+                "activate"
+              ]
+            },
+            "description": "USER_MANAGE. Lets a deactivated user log in again."
           },
           "response": []
         }

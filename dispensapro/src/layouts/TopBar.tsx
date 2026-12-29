@@ -8,9 +8,12 @@ import {
   Avatar,
   Box,
   Divider,
+  Tooltip,
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import LogoutIcon from "@mui/icons-material/Logout";
+import LockResetIcon from "@mui/icons-material/LockReset";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { positionLabel } from "./positionLabel";
 
@@ -21,6 +24,7 @@ interface TopBarProps {
 
 export default function TopBar({ isMobile, onToggleSidebar }: TopBarProps) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   return (
     <AppBar
@@ -113,6 +117,27 @@ export default function TopBar({ isMobile, onToggleSidebar }: TopBarProps) {
                 flexShrink: 0,
               }}
             />
+
+            <Tooltip title="Change password">
+              <IconButton
+                aria-label="Change password"
+                onClick={() => navigate("/change-password")}
+                sx={{
+                  borderRadius: 100,
+                  bgcolor: "rgba(255, 255, 255, 0.15)",
+                  color: "white",
+                  width: { xs: 36, sm: 44 },
+                  height: { xs: 36, sm: 44 },
+                  border: "1px solid rgba(255, 255, 255, 0.3)",
+                  flexShrink: 0,
+                  "&:hover": {
+                    bgcolor: "rgba(255, 255, 255, 0.25)",
+                  },
+                }}
+              >
+                <LockResetIcon />
+              </IconButton>
+            </Tooltip>
 
             <IconButton
               onClick={logout}

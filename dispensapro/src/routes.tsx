@@ -17,11 +17,18 @@ import HomeRedirect from "./features/dashboard/pages/HomeRedirect";
 // Auth pages
 import LoginPage from "./pages/LoginPage";
 import AccessDeniedPage from "./pages/AccessDeniedPage";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
+import UsersPage from "./features/users/pages/UsersPage";
 
 export const router = createBrowserRouter([
   {
     path: "/login",
     element: <LoginPage />,
+  },
+  {
+    // Outside the protected layout: a user who must change their password can reach nothing else
+    path: "/change-password",
+    element: <ChangePasswordPage />,
   },
   {
     path: "/access-denied",
@@ -45,6 +52,8 @@ export const router = createBrowserRouter([
       { path: "pharmacy/medicine", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><MedicineManagementPage /></ProtectedRoute> },
       { path: "pharmacy/distributors", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><DistributorsPage /></ProtectedRoute> },
       { path: "pharmacy/supply", element: <ProtectedRoute requiredPermission="PHARMACY_VIEW"><SupplyManagementPage /></ProtectedRoute> },
+
+      { path: "users", element: <ProtectedRoute requiredPermission="USER_MANAGE"><UsersPage /></ProtectedRoute> },
 
       { path: "settings", element: <ProtectedRoute requiredPermission="CLINICAL_TERMS_MANAGE"><SettingsPage /></ProtectedRoute> },
     ],
