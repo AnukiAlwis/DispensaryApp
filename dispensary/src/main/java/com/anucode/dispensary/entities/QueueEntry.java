@@ -7,10 +7,9 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "queue_entry",
-        uniqueConstraints = @UniqueConstraint(
-                columnNames = {"patient_id", "doctor_id", "queue_date", "status"}
-        ))
+// No unique rule on (patient, doctor, day, status): a patient may be served twice by one doctor on one day.
+// The booking code allows only one active entry per patient, doctor and day.
+@Table(name = "queue_entry")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -13,7 +13,7 @@
 
 ## medium
 
-- [] clinical notes saving to a different visit
+- [x] clinical notes saving to a different visit — fixed by consultation-draft-persistence: the draft is addressed by visitId; verified in the browser with a patient who had two open visits (notes landed on the current visit)
 
 ## low
 

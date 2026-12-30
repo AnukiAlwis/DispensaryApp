@@ -1,20 +1,20 @@
 package com.anucode.dispensary.services.serviceImpl;
 
 import com.anucode.dispensary.dtos.VisitNoteResponseDto;
-import com.anucode.dispensary.dtos.VisitRequestDto;
 import com.anucode.dispensary.dtos.VisitResponseDto;
 import com.anucode.dispensary.entities.*;
-import com.anucode.dispensary.exception.PatientNotFoundException;
+import com.anucode.dispensary.exception.InvalidRequestException;
 import com.anucode.dispensary.exception.TenantMismatchException;
 import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.exception.VisitNotFoundException;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.services.VisitClinicalSectionService;
+import com.anucode.dispensary.services.VisitConsultationService;
 import com.anucode.dispensary.services.VisitService;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -25,53 +25,27 @@ import java.util.stream.Collectors;
 public class VisitServiceImpl implements VisitService {
 
     private final VisitRepository visitRepository;
-    private final TenantRepository tenantRepository;
-    private final PatientRepository patientRepository;
+    private final QueueEntryRepository queueEntryRepository;
     private final UserRepository userRepository;
     private final VisitNoteRepository visitNoteRepository;
     private final ModelMapper modelMapper;
+    private final VisitConsultationService visitConsultationService;
+    private final VisitClinicalSectionService clinicalSectionService;
 
     public VisitServiceImpl(VisitRepository visitRepository,
-                            TenantRepository tenantRepository,
-                            PatientRepository patientRepository,
+                            QueueEntryRepository queueEntryRepository,
                             UserRepository userRepository,
                             VisitNoteRepository visitNoteRepository,
-                            ModelMapper modelMapper) {
+                            ModelMapper modelMapper,
+                            VisitConsultationService visitConsultationService,
+                            VisitClinicalSectionService clinicalSectionService) {
+        this.visitConsultationService = visitConsultationService;
+        this.clinicalSectionService = clinicalSectionService;
         this.visitRepository = visitRepository;
-        this.tenantRepository = tenantRepository;
-        this.patientRepository = patientRepository;
+        this.queueEntryRepository = queueEntryRepository;
         this.userRepository = userRepository;
         this.visitNoteRepository = visitNoteRepository;
         this.modelMapper = modelMapper;
-    }
-
-    @Override
-    public String createVisit(UUID tenantId, UUID currentUserId, VisitRequestDto requestDto) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new TenantMismatchException("Tenant mismatch"));
-
-        Patient patient = patientRepository.findById(requestDto.getPatientId())
-                .orElseThrow(() -> new PatientNotFoundException("Patient not found"));
-
-        if (!patient.getTenant().getId().equals(tenantId)) {
-            throw new TenantMismatchException("Tenant mismatch for patient");
-        }
-
-        User doctor = userRepository.findById(requestDto.getDoctorId())
-                .orElseThrow(() -> new UserNotFoundException("Doctor not found"));
-
-        Visit visit = new Visit();
-        visit.setTenant(tenant);
-        visit.setPatient(patient);
-        visit.setDoctor(doctor);
-        visit.setCreatedBy(userRepository.findById(currentUserId)
-                .orElseThrow(() -> new UserNotFoundException("Current user not found")));
-        visit.setVisitTime(requestDto.getVisitTime() != null ? requestDto.getVisitTime() : LocalDateTime.now());
-        visit.setStatus(requestDto.getStatus() != null ? Visit.Status.valueOf(requestDto.getStatus()) : Visit.Status.OPEN);
-        visit.setDoctorFee(doctor.getDoctorCharge());
-
-        visitRepository.save(visit);
-        return visit.getId().toString();
     }
 
     @Override
@@ -83,7 +57,16 @@ public class VisitServiceImpl implements VisitService {
             throw new TenantMismatchException("Tenant mismatch");
         }
 
-        return modelMapper.map(visit, VisitResponseDto.class);
+        return withQueue(modelMapper.map(visit, VisitResponseDto.class), visit);
+    }
+
+    /** Copies the linked queue entry's id, number and status onto the response (all null when unlinked). */
+    private VisitResponseDto withQueue(VisitResponseDto dto, Visit visit) {
+        QueueEntry entry = visit.getQueueEntry();
+        dto.setQueueEntryId(entry != null ? entry.getId() : null);
+        dto.setQueueNumber(entry != null ? entry.getQueueNumber() : null);
+        dto.setQueueStatus(entry != null ? entry.getStatus().name() : null);
+        return dto;
     }
 
     @Override
@@ -100,11 +83,31 @@ public class VisitServiceImpl implements VisitService {
             throw new IllegalStateException("Closed visit cannot be reopened");
         }
 
-        visit.setStatus(Visit.Status.valueOf(status));
+        Visit.Status newStatus = Visit.Status.valueOf(status);
+        QueueEntry entry = visit.getQueueEntry();
+
+        // Cancelling a visit takes its patient out of the waiting list, but never mid-consultation
+        if (newStatus == Visit.Status.CANCELLED && entry != null) {
+            if (entry.getStatus() == QueueEntry.Status.IN_PROGRESS) {
+                throw new InvalidRequestException("Consultation in progress; finish or abandon it first");
+            }
+            if (entry.getStatus() == QueueEntry.Status.BOOKED
+                    || entry.getStatus() == QueueEntry.Status.CHECKED_IN_WAITING) {
+                entry.setStatus(QueueEntry.Status.REMOVED);
+                queueEntryRepository.save(entry);
+            }
+        }
+
+        visit.setStatus(newStatus);
         visit.setUpdatedAt(LocalDateTime.now());
         visitRepository.save(visit);
 
-        return modelMapper.map(visit, VisitResponseDto.class);
+        // A cancelled visit abandons its consultation draft (kept read-only for audit, purged later)
+        if (visit.getStatus() == Visit.Status.CANCELLED) {
+            visitConsultationService.markAbandoned(visit.getId());
+        }
+
+        return withQueue(modelMapper.map(visit, VisitResponseDto.class), visit);
     }
 
     @Override
@@ -148,6 +151,12 @@ public class VisitServiceImpl implements VisitService {
                             .collect(Collectors.toList());
 
                     dto.setNotes(notes);
+                    withQueue(dto, v);
+
+                    // A patient's visit history also carries the clinical content of each visit (no fees)
+                    if (patientId != null) {
+                        dto.setClinicalDetail(clinicalSectionService.getClinicalDetail(tenantId, v.getId()));
+                    }
 
                     return dto;
                 })

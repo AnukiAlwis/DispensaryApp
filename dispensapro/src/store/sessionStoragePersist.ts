@@ -1,3 +1,7 @@
+/**
+ * Identifiers of the consultation in progress. Clinical content (notes, discounts, ...) is
+ * NOT kept here: it lives in the server-side consultation draft and is restored from the database.
+ */
 export interface ConsultationSessionState {
   status: "idle" | "active";
   queueId: string | null;
@@ -5,10 +9,6 @@ export interface ConsultationSessionState {
   visitId: string | null;
   prescriptionId: string | null;
   billId: string | null;
-  startedAt: string | null;
-  clinicalNotes: string;
-  doctorDiscountPct: number;
-  pharmacyDiscountPct: number;
 }
 
 export const loadPersistedSession = (): ConsultationSessionState | undefined => {
@@ -17,7 +17,16 @@ export const loadPersistedSession = (): ConsultationSessionState | undefined => 
     if (!stored) {
       return undefined;
     }
-    return JSON.parse(stored) as ConsultationSessionState;
+    const parsed = JSON.parse(stored);
+    // Keep only identifiers; older versions also stored notes, discounts and a start time.
+    return {
+      status: parsed.status === "active" ? "active" : "idle",
+      queueId: parsed.queueId ?? null,
+      patientId: parsed.patientId ?? null,
+      visitId: parsed.visitId ?? null,
+      prescriptionId: parsed.prescriptionId ?? null,
+      billId: parsed.billId ?? null,
+    };
   } catch (error) {
     return undefined;
   }

@@ -1,201 +1,298 @@
-import { useState, useEffect } from "react";
-import {
-  Box,
-  Button,
-  TextField,
-  Typography,
-  Grid,
-} from "@mui/material";
+import { useState } from "react";
+import { Alert, Box, Button, Chip, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import CalculateIcon from "@mui/icons-material/Calculate";
+import dayjs from "dayjs";
+import { Bill } from "../types";
+import {
+  BillBreakdown,
+  DiscountPanel,
+  QUICK_DISCOUNTS,
+  clampPct,
+  computeBreakdown,
+  formatLkr,
+} from "../utils/billing";
+
+export type BillingState = "not-calculated" | "calculated" | "stale";
+
+/** The three states, driven by the SERVER's calculatedAt / isStale so they survive reloads and other devices. */
+export const getBillingState = (bill: Bill | null): BillingState => {
+  if (!bill?.calculatedAt) return "not-calculated";
+  return bill.isStale ? "stale" : "calculated";
+};
 
 interface BillingSectionProps {
-  billId: string;
-  hasPrescriptionItems: boolean;
+  bill: Bill | null;
+  /** Live figures, shown before the bill is calculated. */
+  prescriptionItemCount: number;
+  medicineCost: number;
+  treatmentCharges: number;
+  discounts: Record<DiscountPanel, number>;
+  canEditDiscounts: boolean;
   disabled?: boolean;
-  onCalculate?: () => Promise<{
-    doctorFee: number;
-    medicineTotal: number;
-    grandTotal: number;
-  } | null>;
-  doctorDiscountPct: number;
-  pharmacyDiscountPct: number;
-  onDiscountsChange?: (doctorPct: number, pharmacyPct: number) => void;
-  canEditDiscounts?: boolean;
+  isCalculating: boolean;
+  onCalculate: () => void;
+  onReviewPrescription: () => void;
+  onDiscountChange: (panel: DiscountPanel, value: number) => void;
 }
 
-export default function BillingSection({
-  hasPrescriptionItems,
-  disabled = false,
-  onCalculate,
-  doctorDiscountPct,
-  pharmacyDiscountPct,
-  onDiscountsChange,
-  canEditDiscounts = true,
-}: BillingSectionProps) {
-  const [calculated, setCalculated] = useState(false);
-  const [doctorFee, setDoctorFee] = useState(0);
-  const [medicineTotal, setMedicineTotal] = useState(0);
-  const [totalAmount, setTotalAmount] = useState(0);
-  const [isCalculating, setIsCalculating] = useState(false);
+const money = (n: number | null | undefined) => formatLkr(n ?? 0);
 
-  useEffect(() => {
-    if (!calculated) return;
-    const doctorNet = doctorFee * (1 - doctorDiscountPct / 100);
-    const medicineNet = medicineTotal * (1 - pharmacyDiscountPct / 100);
-    setTotalAmount(parseFloat((doctorNet + medicineNet).toFixed(2)));
-  }, [doctorFee, medicineTotal, doctorDiscountPct, pharmacyDiscountPct, calculated]);
+interface PanelProps {
+  title: string;
+  panel: DiscountPanel;
+  amountLabel: string;
+  amount: number;
+  pct: number;
+  netAmount: number;
+  canEdit: boolean;
+  disabled?: boolean;
+  onChange: (panel: DiscountPanel, value: number) => void;
+}
 
-  const handleCalculate = async () => {
-    if (!onCalculate) return;
-    setIsCalculating(true);
-    const result = await onCalculate();
-    setIsCalculating(false);
-    if (result) {
-      setDoctorFee(result.doctorFee);
-      setMedicineTotal(result.medicineTotal);
-      setTotalAmount(result.grandTotal);
-      setCalculated(true);
+/** One panel (Doctor / Treatments / Pharmacy): a read-only amount, its discount % and its net. */
+function BillingPanel({ title, panel, amountLabel, amount, pct, netAmount, canEdit, disabled, onChange }: PanelProps) {
+  const [error, setError] = useState("");
+
+  const handleInput = (raw: string) => {
+    const typed = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(typed) || typed < 0 || typed > 100) {
+      setError("Discount must be between 0 and 100");
+    } else {
+      setError("");
     }
-  };
-
-  const handleDoctorDiscountChange = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const value = Math.min(100, Math.max(0, Number(e.target.value)));
-    onDiscountsChange && onDiscountsChange(value, pharmacyDiscountPct);
-  };
-
-  const handlePharmacyDiscountChange = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const value = Math.min(100, Math.max(0, Number(e.target.value)));
-    onDiscountsChange && onDiscountsChange(doctorDiscountPct, value);
-  };
-
-  const reset = () => {
-    setCalculated(false);
-    setDoctorFee(0);
-    setMedicineTotal(0);
-    onDiscountsChange && onDiscountsChange(0, 0);
-    setTotalAmount(0);
+    onChange(panel, clampPct(typed));
   };
 
   return (
-    <>
-      {!calculated ? (
-        <Box textAlign="center" py={3}>
-          <Typography color="text.secondary" sx={{ mb: 2 }}>
-            Please add prescription items and click &quot;Confirm Prescription &
-            Calculate Bill&quot; to review billing & discounts section
+    <Box
+      data-testid={`billing-panel-${panel}`}
+      sx={{ flex: "1 1 240px", minWidth: 220, p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}
+    >
+      <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
+        {title}
+      </Typography>
+
+      <TextField
+        fullWidth
+        size="small"
+        label={amountLabel}
+        value={money(amount)}
+        InputProps={{ readOnly: true }}
+        // read-only text: the amount can never be edited from the consultation
+        inputProps={{ "aria-readonly": true }}
+        sx={{ mb: 1.5 }}
+      />
+
+      <TextField
+        fullWidth
+        size="small"
+        type="number"
+        label="Discount %"
+        value={pct}
+        onChange={(e) => handleInput(e.target.value)}
+        inputProps={{ min: 0, max: 100, "aria-label": `${title} discount percent` }}
+        disabled={disabled || !canEdit}
+        error={error !== ""}
+        helperText={error || (canEdit ? " " : "You do not have permission to change discounts")}
+      />
+
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        value={QUICK_DISCOUNTS.includes(pct) ? pct : null}
+        onChange={(_, value: number | null) => {
+          if (value !== null) {
+            setError("");
+            onChange(panel, value);
+          }
+        }}
+        disabled={disabled || !canEdit}
+        aria-label={`${title} quick discounts`}
+        sx={{ mt: 0.5, flexWrap: "wrap" }}
+      >
+        {QUICK_DISCOUNTS.map((q) => (
+          <ToggleButton key={q} value={q} sx={{ px: 1.25, py: 0.25 }}>
+            {q}%
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+
+      <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 600 }}>
+        Net {money(netAmount)}
+      </Typography>
+    </Box>
+  );
+}
+
+/**
+ * Billing & Discounts. Three states, all from the server's bill:
+ *  - Not calculated: item count, medicine cost and treatment charges with the calculate action.
+ *  - Calculated: Doctor / (Treatments) / Pharmacy panels and the Total Bill Amount bar.
+ *  - Needs recalculation: a warning strip, the previous total struck through.
+ * The doctor fee is read-only; only the discount percentages can be changed.
+ */
+export default function BillingSection({
+  bill,
+  prescriptionItemCount,
+  medicineCost,
+  treatmentCharges,
+  discounts,
+  canEditDiscounts,
+  disabled = false,
+  isCalculating,
+  onCalculate,
+  onReviewPrescription,
+  onDiscountChange,
+}: BillingSectionProps) {
+  const state = getBillingState(bill);
+
+  if (state === "not-calculated") {
+    return (
+      <Box textAlign="center" py={3}>
+        <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
+          Bill not calculated yet
+        </Typography>
+        <Stack direction="row" spacing={3} justifyContent="center" flexWrap="wrap" sx={{ my: 2 }}>
+          <Typography color="text.secondary">
+            Prescription {prescriptionItemCount} {prescriptionItemCount === 1 ? "item" : "items"}
           </Typography>
+          <Typography color="text.secondary">Medicine cost {money(medicineCost)}</Typography>
+          {treatmentCharges > 0 && <Typography color="text.secondary">Treatments {money(treatmentCharges)}</Typography>}
+        </Stack>
+        <Stack direction="row" spacing={2} justifyContent="center" flexWrap="wrap" useFlexGap>
+          <Button variant="outlined" onClick={onReviewPrescription} disabled={disabled} sx={{ textTransform: "none" }}>
+            Review prescription
+          </Button>
           <Button
             variant="contained"
             startIcon={<CalculateIcon />}
-            onClick={handleCalculate}
-            disabled={disabled || isCalculating || !hasPrescriptionItems}
-            sx={{
-              px: 3,
-              py: 1.2,
-              fontSize: "0.95rem",
-              fontWeight: 500,
-              textTransform: "none",
-              boxShadow: 1,
-              "&:hover": {
-                boxShadow: 2,
-                transform: "translateY(-1px)",
-              },
-              "&:disabled": {
-                boxShadow: 0,
-              },
-            }}
+            onClick={onCalculate}
+            disabled={disabled || isCalculating}
+            sx={{ textTransform: "none", fontWeight: 500 }}
           >
             {isCalculating ? "Calculating..." : "Confirm Prescription & Calculate Bill"}
           </Button>
-        </Box>
-      ) : (
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField
-              fullWidth
-              label="Doctor Fee (LKR)"
-              value={(doctorFee ?? 0).toFixed(2)}
-              InputProps={{ readOnly: true }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField
-              fullWidth
-              type="number"
-              label="Doctor Discount %"
-              value={doctorDiscountPct}
-              onChange={handleDoctorDiscountChange}
-              inputProps={{ min: 0, max: 100 }}
-              disabled={disabled}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField
-              fullWidth
-              label="Medicine Cost (LKR)"
-              value={(medicineTotal ?? 0).toFixed(2)}
-              InputProps={{ readOnly: true }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField
-              fullWidth
-              type="number"
-              label="Pharmacy Discount %"
-              value={pharmacyDiscountPct}
-              onChange={handlePharmacyDiscountChange}
-              inputProps={{ min: 0, max: 100 }}
-              disabled={disabled}
-            />
-          </Grid>
-          <Grid size={{ xs: 12 }}>
-            <TextField
-              fullWidth
-              label="Total Bill Amount (LKR)"
-              value={(totalAmount ?? 0).toFixed(2)}
-              InputProps={{ readOnly: true }}
-              sx={{
-                "& .MuiInputBase-input": {
-                  fontWeight: 700,
-                  fontSize: "1.2rem",
-                },
-              }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12 }}>
-            <Button
-              variant="outlined"
-              onClick={reset}
-              disabled={disabled}
-              size="small"
-              sx={{
-                px: 2.5,
-                py: 1,
-                fontSize: "0.875rem",
-                fontWeight: 500,
-                textTransform: "none",
-                borderColor: "primary.main",
-                color: "primary.main",
-                "&:hover": {
-                  borderColor: "primary.dark",
-                  backgroundColor: "primary.50",
-                  transform: "translateY(-1px)",
-                },
-                "&:disabled": {
-                  borderColor: "action.disabled",
-                  color: "action.disabled",
-                },
-              }}
-            >
-              Recalculate
+        </Stack>
+      </Box>
+    );
+  }
+
+  // Calculated or stale: show the bill as it was calculated (server snapshot), with live nets.
+  const doctorFee = bill?.doctorFee ?? 0;
+  const treatmentTotal = bill?.treatmentTotal ?? 0;
+  const medicine = bill?.medicineTotal ?? 0;
+  const breakdown: BillBreakdown = computeBreakdown({
+    doctorFee,
+    treatmentTotal,
+    medicineTotal: medicine,
+    doctorPct: discounts.doctor,
+    treatmentPct: discounts.treatment,
+    pharmacyPct: discounts.pharmacy,
+  });
+  const stale = state === "stale";
+  const showTreatments = treatmentTotal > 0;
+  const calculatedAt = bill?.calculatedAt ? dayjs(bill.calculatedAt).format("HH:mm") : "";
+
+  return (
+    <Box>
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>
+        <Chip
+          size="small"
+          color={stale ? "warning" : "success"}
+          variant="outlined"
+          label={stale ? `Calculated ${calculatedAt} (outdated)` : `Calculated ${calculatedAt}`}
+        />
+      </Box>
+
+      {stale && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={onCalculate} disabled={disabled || isCalculating}>
+              {isCalculating ? "Calculating..." : "Recalculate"}
             </Button>
-          </Grid>
-        </Grid>
+          }
+        >
+          The prescription or treatments changed after this bill was calculated. Recalculate to continue.
+        </Alert>
       )}
-    </>
+
+      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+        <BillingPanel
+          title="Doctor"
+          panel="doctor"
+          amountLabel="Doctor fee"
+          amount={doctorFee}
+          pct={discounts.doctor}
+          netAmount={breakdown.doctorNet}
+          canEdit={canEditDiscounts}
+          disabled={disabled}
+          onChange={onDiscountChange}
+        />
+        {showTreatments && (
+          <BillingPanel
+            title="Treatments"
+            panel="treatment"
+            amountLabel="Treatment charges"
+            amount={treatmentTotal}
+            pct={discounts.treatment}
+            netAmount={breakdown.treatmentNet}
+            canEdit={canEditDiscounts}
+            disabled={disabled}
+            onChange={onDiscountChange}
+          />
+        )}
+        <BillingPanel
+          title="Pharmacy"
+          panel="pharmacy"
+          amountLabel="Medicine cost"
+          amount={medicine}
+          pct={discounts.pharmacy}
+          netAmount={breakdown.pharmacyNet}
+          canEdit={canEditDiscounts}
+          disabled={disabled}
+          onChange={onDiscountChange}
+        />
+      </Box>
+
+      <Box
+        data-testid="billing-total"
+        sx={{
+          mt: 2,
+          p: 2,
+          borderRadius: 2,
+          bgcolor: "action.hover",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 1,
+        }}
+      >
+        <Box>
+          <Typography variant="body2" color="text.secondary">
+            Total Bill Amount
+          </Typography>
+          <Typography variant="caption" color="text.secondary" component="div">
+            Doctor {money(breakdown.doctorNet)}
+            {showTreatments && ` · Treatments ${money(breakdown.treatmentNet)}`}
+            {` · Pharmacy ${money(breakdown.pharmacyNet)}`}
+          </Typography>
+          {breakdown.saved > 0 && (
+            <Typography variant="caption" color="success.main" component="div">
+              You save {money(breakdown.saved)}
+            </Typography>
+          )}
+        </Box>
+        <Typography
+          variant="h5"
+          sx={{ fontWeight: 700, textDecoration: stale ? "line-through" : "none", color: stale ? "text.disabled" : "text.primary" }}
+          aria-label={stale ? "Previous total, outdated" : "Total bill amount"}
+        >
+          {money(breakdown.total)}
+        </Typography>
+      </Box>
+    </Box>
   );
 }

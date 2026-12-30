@@ -1,9 +1,11 @@
 package com.anucode.dispensary.controllers;
 
 import com.anucode.dispensary.config.TenantContext;
+import com.anucode.dispensary.dtos.VisitBookingResponseDto;
 import com.anucode.dispensary.dtos.VisitRequestDto;
 import com.anucode.dispensary.dtos.VisitResponseDto;
 import com.anucode.dispensary.security.Permissions;
+import com.anucode.dispensary.services.VisitBookingService;
 import com.anucode.dispensary.services.VisitService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,21 +24,24 @@ import java.util.UUID;
 public class VisitController {
 
     private final VisitService visitService;
+    private final VisitBookingService visitBookingService;
 
+    /** Books a patient: creates the visit and its queue entry together (today, OPEN / BOOKED). */
     @PostMapping
-    @PreAuthorize("hasAuthority('" + Permissions.VISIT_EDIT + "')")
-    public ResponseEntity<String> createVisit(@Valid @RequestBody VisitRequestDto request) {
+    @PreAuthorize("hasAuthority('" + Permissions.VISIT_BOOK + "')")
+    public ResponseEntity<VisitBookingResponseDto> createVisit(@Valid @RequestBody VisitRequestDto request) {
         UUID tenantId = UUID.fromString(TenantContext.getTenantId());
         UUID currentUserId = TenantContext.getCurrentUser();
 
-        String visitId = visitService.createVisit(tenantId, currentUserId, request);
+        VisitBookingResponseDto booking = visitBookingService.book(
+                tenantId, currentUserId, request.getPatientId(), request.getDoctorId());
 
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(visitId)
+                .buildAndExpand(booking.getVisitId())
                 .toUri();
 
-        return ResponseEntity.created(location).body(visitId);
+        return ResponseEntity.created(location).body(booking);
     }
 
     @GetMapping("/{id}")

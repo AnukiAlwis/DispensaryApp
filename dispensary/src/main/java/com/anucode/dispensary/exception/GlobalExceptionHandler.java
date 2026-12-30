@@ -138,6 +138,13 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST); // 400
     }
 
+    @ExceptionHandler(ClinicalTermAlreadyExistsException.class)
+    public ResponseEntity<Map<String, String>> handleClinicalTermAlreadyExists(ClinicalTermAlreadyExistsException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT); // 409
+    }
+
     @ExceptionHandler(DuplicateQueueEntryException.class)
     public ResponseEntity<Map<String, String>> handleDuplicateQueueEntry(DuplicateQueueEntryException ex) {
         Map<String, String> error = new HashMap<>();
@@ -166,6 +173,47 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.CONFLICT); // 409
     }
 
+
+    // Draft version conflict: 409 with the current saved draft so the client can reload it
+    @ExceptionHandler(ConsultationVersionConflictException.class)
+    public ResponseEntity<com.anucode.dispensary.dtos.VisitConsultationDto> handleConsultationConflict(
+            ConsultationVersionConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("X-Conflict-Message", ex.getMessage())
+                .body(ex.getCurrentDraft());
+    }
+
+    // History Summary conflict: 409 with the current patient so the client can show the latest text
+    @ExceptionHandler(HistorySummaryConflictException.class)
+    public ResponseEntity<com.anucode.dispensary.dtos.PatientResponseDto> handleHistorySummaryConflict(
+            HistorySummaryConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header("X-Conflict-Message", ex.getMessage())
+                .body(ex.getCurrentPatient());
+    }
+
+    // Login refused: 401, so the screen can show the message instead of "status code 500"
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ResponseEntity<Map<String, String>> handleAuthenticationFailed(AuthenticationFailedException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
+    }
+
+    @ExceptionHandler(UserAlreadyExistsException.class)
+    public ResponseEntity<Map<String, String>> handleUserAlreadyExists(UserAlreadyExistsException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", ex.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT); // 409
+    }
+
+    // @PreAuthorize refusals: 403, not the generic 500 below
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, String>> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("error", "You do not have permission to do this");
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
+    }
 
     // Generic Fallback
     @ExceptionHandler(Exception.class)

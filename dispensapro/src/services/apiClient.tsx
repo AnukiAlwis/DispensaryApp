@@ -2,10 +2,20 @@
 import axios, { InternalAxiosRequestConfig, AxiosResponse } from "axios";
 import { showSnackbar } from "../utils/showSnackbar";
 import { getTokenFromStore, clearTokens, getRefreshTokenFromStore, setTokens } from "../utils/auth";
-import { refresh } from "./authApiService";
+import { AUTH_PATHS_WITHOUT_REFRESH, refresh, toUserDetails } from "./authApiService";
 import { store } from "../store";
 import { clearCredentials, setCredentials } from "../store/authSlice";
 import { clearUserDetails, setUserDetails } from "../store/userSlice";
+
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /**
+     * Skip the global error snackbar for this request. A config flag (not a header) so it is never
+     * sent to the server and needs no CORS allowance.
+     */
+    suppressSnackbar?: boolean;
+  }
+}
 
 const apiClient = axios.create({
   //baseURL: import.meta.env.VITE_API_URL, // set in .env
@@ -40,8 +50,18 @@ apiClient.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Handle 401 errors with automatic token refresh
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // Restricted session (must change password): the backend refuses everything but change-password
+    if (error.response?.status === 403 && error.response?.data?.code === "PASSWORD_CHANGE_REQUIRED") {
+      if (window.location.pathname !== "/change-password") {
+        window.location.href = "/change-password";
+      }
+      return Promise.reject(error);
+    }
+
+    // Handle 401 errors with automatic token refresh. A 401 from login or refresh is the answer
+    // itself (wrong password, expired session), so it is never retried.
+    const isAuthPath = AUTH_PATHS_WITHOUT_REFRESH.some((p) => originalRequest?.url?.endsWith(p));
+    if (error.response?.status === 401 && !isAuthPath && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
 
       try {
@@ -63,20 +83,7 @@ apiClient.interceptors.response.use(
 
         // Update user details in Redux if user data is returned
         if (authResponse.user) {
-          store.dispatch(setUserDetails({
-            id: authResponse.user.id,
-            username: authResponse.user.username,
-            fullName: authResponse.user.fullName,
-            email: authResponse.user.email ?? '',
-            phone: authResponse.user.phone ?? '',
-            roles: authResponse.user.roles || [],
-            permissions: authResponse.user.permissions || [],
-            displayPosition: authResponse.user.displayPosition,
-            doctorCharge: authResponse.user.doctorCharge,
-            tenantId: authResponse.user.tenantId,
-            createdAt: authResponse.user.createdAt,
-            updatedAt: authResponse.user.updatedAt,
-          }));
+          store.dispatch(setUserDetails(toUserDetails(authResponse.user)));
         }
 
         // Update Authorization header for retry
@@ -94,7 +101,7 @@ apiClient.interceptors.response.use(
     }
 
     // Default behavior: show snackbar unless disabled
-    if (error.config?.headers?.["x-suppress-snackbar"] !== true) {
+    if (error.config?.headers?.["x-suppress-snackbar"] !== true && !error.config?.suppressSnackbar) {
       const message =
         error.response?.data?.error ||
         error.response?.data?.message ||

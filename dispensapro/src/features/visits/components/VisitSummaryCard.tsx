@@ -1,14 +1,16 @@
 import { Box, Typography, Button, Stack, Divider } from "@mui/material";
 import StatusChip from "../../../components/StatusChip";
-import QueueBadge from "../../../components/QueueBadge";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import FrontHandIcon from "@mui/icons-material/FrontHand";
 
 interface VisitSummaryCardProps {
   time: string;
   doctorName: string;
+  /** The visit's own status (OPEN, CLOSED, CANCELLED). */
   status: string;
-  queueNumber?: number;
+  /** From the visit's queue entry; null for an older visit that has no queue entry. */
+  queueNumber?: number | null;
+  queueStatus?: string | null;
   onOpenVisit?: () => void;
   onCheckIn?: () => void;
   canCheckIn?: boolean;
@@ -19,11 +21,13 @@ export default function VisitSummaryCard({
   doctorName,
   status,
   queueNumber,
+  queueStatus,
   onOpenVisit,
   onCheckIn,
   canCheckIn = true,
 }: VisitSummaryCardProps) {
-  const isCheckedIn = status !== "BOOKED";
+  // Checked in is a queue status; a visit with no queue entry can't be checked in from here
+  const isCheckedIn = queueStatus ? queueStatus !== "BOOKED" : true;
 
   return (
     <Box
@@ -60,9 +64,29 @@ export default function VisitSummaryCard({
         <Divider orientation="vertical" flexItem sx={{ display: { xs: "none", md: "block" } }} />
         <Box minWidth={100}>
           <Typography variant="caption" color="text.secondary" display="block" mb={0.25}>
-            Status
+            Visit status
           </Typography>
           <StatusChip status={status} />
+        </Box>
+        <Divider orientation="vertical" flexItem sx={{ display: { xs: "none", md: "block" } }} />
+        <Box minWidth={70}>
+          <Typography variant="caption" color="text.secondary" display="block" mb={0.25}>
+            Queue no
+          </Typography>
+          <Typography variant="body1" fontWeight={600} data-testid="queue-number">
+            {queueNumber ?? "-"}
+          </Typography>
+        </Box>
+        <Divider orientation="vertical" flexItem sx={{ display: { xs: "none", md: "block" } }} />
+        <Box minWidth={120}>
+          <Typography variant="caption" color="text.secondary" display="block" mb={0.25}>
+            Queue status
+          </Typography>
+          {queueStatus ? (
+            <StatusChip status={queueStatus} />
+          ) : (
+            <Typography variant="body1" fontWeight={600} data-testid="queue-status-empty">-</Typography>
+          )}
         </Box>
       </Stack>
 
@@ -73,7 +97,6 @@ export default function VisitSummaryCard({
         justifyContent={{ xs: "flex-start", md: "flex-end" }}
         flexWrap="wrap"
       >
-        {queueNumber !== undefined && <QueueBadge queueNumber={queueNumber} size="small" />}
         {canCheckIn && onCheckIn && !isCheckedIn && (
           <Button variant="outlined" size="small" startIcon={<FrontHandIcon />} onClick={onCheckIn}>
             Check-In Now

@@ -2,6 +2,7 @@ package com.anucode.dispensary.controllers;
 
 
 import com.anucode.dispensary.config.TenantContext;
+import com.anucode.dispensary.dtos.TemporaryPasswordResponse;
 import com.anucode.dispensary.dtos.UserRequestDto;
 import com.anucode.dispensary.dtos.UserResponseDto;
 import com.anucode.dispensary.security.Permissions;
@@ -66,5 +67,26 @@ public class UserController {
         List<UserResponseDto> users = userService.getAllUsers(tenantId, roles);
         return ResponseEntity.ok(users);
     }
-}
 
+    /** Admin reset: returns a new temporary password once; the user must change it at next login. */
+    @PostMapping("/{id}/reset-password")
+    @PreAuthorize("hasAuthority('" + Permissions.USER_MANAGE + "')")
+    public ResponseEntity<TemporaryPasswordResponse> resetPassword(@PathVariable UUID id) {
+        UUID tenantId = UUID.fromString(TenantContext.getTenantId());
+        return ResponseEntity.ok(userService.resetPassword(tenantId, id, TenantContext.getCurrentUser()));
+    }
+
+    @PatchMapping("/{id}/deactivate")
+    @PreAuthorize("hasAuthority('" + Permissions.USER_MANAGE + "')")
+    public ResponseEntity<UserResponseDto> deactivate(@PathVariable UUID id) {
+        UUID tenantId = UUID.fromString(TenantContext.getTenantId());
+        return ResponseEntity.ok(userService.setActive(tenantId, id, false, TenantContext.getCurrentUser()));
+    }
+
+    @PatchMapping("/{id}/activate")
+    @PreAuthorize("hasAuthority('" + Permissions.USER_MANAGE + "')")
+    public ResponseEntity<UserResponseDto> activate(@PathVariable UUID id) {
+        UUID tenantId = UUID.fromString(TenantContext.getTenantId());
+        return ResponseEntity.ok(userService.setActive(tenantId, id, true, TenantContext.getCurrentUser()));
+    }
+}

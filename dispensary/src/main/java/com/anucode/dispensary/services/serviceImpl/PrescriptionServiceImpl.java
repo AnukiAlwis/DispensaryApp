@@ -5,6 +5,7 @@ import com.anucode.dispensary.entities.*;
 import com.anucode.dispensary.exception.*;
 import com.anucode.dispensary.repos.DispenseRepository;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.services.BillService;
 import com.anucode.dispensary.services.PrescriptionService;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private final MedicineRepository medicineRepository;
     private final DispenseRepository dispenseRepository;
     private final ModelMapper modelMapper;
+    private final BillService billService;
 
     public PrescriptionServiceImpl(PrescriptionRepository prescriptionRepository,
                                    PrescriptionItemRepository prescriptionItemRepository,
@@ -37,7 +39,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                                    PatientRepository patientRepository,
                                    MedicineRepository medicineRepository,
                                    DispenseRepository dispenseRepository,
-                                   ModelMapper modelMapper) {
+                                   ModelMapper modelMapper,
+                                   BillService billService) {
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.visitRepository = visitRepository;
@@ -47,6 +50,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         this.medicineRepository = medicineRepository;
         this.dispenseRepository = dispenseRepository;
         this.modelMapper = modelMapper;
+        this.billService = billService;
     }
 
     @Override
@@ -115,6 +119,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         item.setPrescription(prescription);
 
         prescriptionItemRepository.save(item);
+
+        // A new item changes what the bill should contain: flag the change, then bring an
+        // already-calculated bill up to date straight away (a never-calculated bill is left alone)
+        Visit billedVisit = prescription.getVisit();
+        billedVisit.setBillingInputsChangedAt(LocalDateTime.now());
+        visitRepository.save(billedVisit);
+        billService.recalculateIfAlreadyCalculated(billedVisit.getId());
         return item.getId();
     }
 
@@ -132,6 +143,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                     if (item.getMedicine() != null) {
                         dto.setMedicineName(item.getMedicine().getName());
                         dto.setMedicineStrength(item.getMedicine().getStrength());
+                        dto.setUnitPrice(item.getMedicine().getSellPrice());
                     }
                     return dto;
                 })

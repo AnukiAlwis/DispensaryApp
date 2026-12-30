@@ -30,6 +30,8 @@ public final class Permissions {
     // Visits feature permissions
     public static final String VISIT_VIEW = "VISIT_VIEW";
     public static final String VISIT_EDIT = "VISIT_EDIT";
+    /** Book a patient: creates the queue entry and the visit together. */
+    public static final String VISIT_BOOK = "VISIT_BOOK";
 
     // Users feature permissions
     public static final String USER_MANAGE = "USER_MANAGE";
@@ -44,4 +46,11 @@ public final class Permissions {
 
     // Discounts feature permissions
     public static final String DISCOUNTS_ADD = "DISCOUNTS_ADD";
+
+    // Clinical term lists (suggestions while typing): Settings page and quick add
+    public static final String CLINICAL_TERMS_MANAGE = "CLINICAL_TERMS_MANAGE";
+
+    // Dashboards: the doctor's own "My day" tab and the owner's whole-clinic "Clinic" tab
+    public static final String DASHBOARD_DOCTOR_VIEW = "DASHBOARD_DOCTOR_VIEW";
+    public static final String DASHBOARD_OWNER_VIEW = "DASHBOARD_OWNER_VIEW";
 }

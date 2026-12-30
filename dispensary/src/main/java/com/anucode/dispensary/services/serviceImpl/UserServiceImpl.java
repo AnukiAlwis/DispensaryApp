@@ -6,7 +6,15 @@ import com.anucode.dispensary.dtos.UserResponseDto;
 import com.anucode.dispensary.entities.Role;
 import com.anucode.dispensary.entities.Tenant;
 import com.anucode.dispensary.entities.User;
+import com.anucode.dispensary.dtos.TemporaryPasswordResponse;
+import com.anucode.dispensary.entities.PasswordResetAudit;
+import com.anucode.dispensary.exception.InvalidRequestException;
 import com.anucode.dispensary.exception.TenantMismatchException;
+import com.anucode.dispensary.exception.UserAlreadyExistsException;
+import com.anucode.dispensary.repos.PasswordResetAuditRepository;
+import com.anucode.dispensary.security.PasswordPolicy;
+import com.anucode.dispensary.services.RefreshSessionService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.repos.RoleRepository;
 import com.anucode.dispensary.repos.TenantRepository;
@@ -34,17 +42,29 @@ public class UserServiceImpl implements UserService {
 
     private final RoleRepository roleRepository;
 
-    public UserServiceImpl(UserRepository userRepository, ModelMapper modelMapper, TenantRepository tenantRepository, RoleRepository roleRepository) {
+    private final PasswordEncoder passwordEncoder;
+
+    private final RefreshSessionService refreshSessionService;
+
+    private final PasswordResetAuditRepository passwordResetAuditRepository;
+
+    public UserServiceImpl(UserRepository userRepository, ModelMapper modelMapper, TenantRepository tenantRepository,
+                           RoleRepository roleRepository, PasswordEncoder passwordEncoder,
+                           RefreshSessionService refreshSessionService,
+                           PasswordResetAuditRepository passwordResetAuditRepository) {
         this.userRepository = userRepository;
         this.modelMapper = modelMapper;
         this.tenantRepository = tenantRepository;
         this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.refreshSessionService = refreshSessionService;
+        this.passwordResetAuditRepository = passwordResetAuditRepository;
     }
 
     @Override
     public UserResponseDto createUser(UUID tenantId, UserRequestDto requestDto) {
         if (userRepository.existsByTenantIdAndUsername(tenantId, requestDto.getUsername())) {
-            throw new IllegalArgumentException("Username already exists for this tenant");
+            throw new UserAlreadyExistsException("Username already exists for this tenant");
         }
         User user = modelMapper.map(requestDto, User.class);
 
@@ -60,9 +80,67 @@ public class UserServiceImpl implements UserService {
         // Set displayPosition from request
         user.setDisplayPosition(requestDto.getDisplayPosition());
 
+        // The admin never chooses the user's password: a temporary one is generated, shown once,
+        // and must be changed at first login. Only its hash is stored.
+        String temporaryPassword = PasswordPolicy.generateTemporary();
+        user.setPasswordHash(passwordEncoder.encode(temporaryPassword));
+        user.setMustResetPassword(true);
+        user.setIsActive(true);
+
         user.setCreatedAt(LocalDateTime.now());
         userRepository.save(user);
+        UserResponseDto dto = mapToDto(user);
+        dto.setTemporaryPassword(temporaryPassword);
+        return dto;
+    }
+
+    @Override
+    public TemporaryPasswordResponse resetPassword(UUID tenantId, UUID userId, UUID resetById) {
+        User user = findInTenant(tenantId, userId);
+
+        String temporaryPassword = PasswordPolicy.generateTemporary();
+        user.setPasswordHash(passwordEncoder.encode(temporaryPassword));
+        user.setMustResetPassword(true);
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+
+        // Signed out everywhere: refresh tokens stop working now, the access token ends within 10 minutes
+        refreshSessionService.revokeByUserId(user.getId());
+
+        String resetByName = resetById == null ? null
+                : userRepository.findById(resetById).map(User::getFullName).orElse(null);
+        passwordResetAuditRepository.save(PasswordResetAudit.builder()
+                .tenant(user.getTenant())
+                .user(user)
+                .resetById(resetById)
+                .resetByName(resetByName)
+                .resetAt(LocalDateTime.now())
+                .build());
+
+        return new TemporaryPasswordResponse(temporaryPassword);
+    }
+
+    @Override
+    public UserResponseDto setActive(UUID tenantId, UUID userId, boolean active, UUID actingUserId) {
+        User user = findInTenant(tenantId, userId);
+        if (!active && user.getId().equals(actingUserId)) {
+            throw new InvalidRequestException("You cannot deactivate your own account");
+        }
+        user.setIsActive(active);
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+        if (!active) {
+            // Signed out: refresh tokens stop working now, the access token ends within 10 minutes
+            refreshSessionService.revokeByUserId(user.getId());
+        }
         return mapToDto(user);
+    }
+
+    /** A user of another clinic is answered as not found, like any other cross-clinic access. */
+    private User findInTenant(UUID tenantId, UUID userId) {
+        return userRepository.findById(userId)
+                .filter(u -> u.getTenant() != null && u.getTenant().getId().equals(tenantId))
+                .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
     }
 
     @Override
@@ -189,6 +267,10 @@ public class UserServiceImpl implements UserService {
                 .map(com.anucode.dispensary.entities.Permission::getCode)
                 .collect(Collectors.toSet());
         dto.setPermissions(permissionCodes.stream().sorted().collect(Collectors.toList()));
+
+        dto.setIsActive(!Boolean.FALSE.equals(user.getIsActive()));
+        dto.setMustChangePassword(Boolean.TRUE.equals(user.getMustResetPassword()));
+        dto.setTemporaryPassword(null); // only the create response carries it
         
         return dto;
     }

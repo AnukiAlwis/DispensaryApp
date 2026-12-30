@@ -12,7 +12,9 @@ import com.anucode.dispensary.exception.UserNotFoundException;
 import com.anucode.dispensary.repos.PatientRepository;
 import com.anucode.dispensary.repos.TenantRepository;
 import com.anucode.dispensary.repos.UserRepository;
+import com.anucode.dispensary.services.PatientDtoAssembler;
 import com.anucode.dispensary.services.PatientService;
+import com.anucode.dispensary.services.PatientSummaryService;
 import com.anucode.dispensary.utilities.PatientAgeCalculator;
 import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
@@ -32,15 +34,21 @@ public class PatientServiceImpl implements PatientService {
 
     private final UserRepository userRepository;
     private final ModelMapper modelMapper;
+    private final PatientSummaryService patientSummaryService;
+    private final PatientDtoAssembler assembler;
 
     public PatientServiceImpl(PatientRepository patientRepository,
                               TenantRepository tenantRepository,
                               UserRepository userRepository,
-                              ModelMapper modelMapper) {
+                              ModelMapper modelMapper,
+                              PatientSummaryService patientSummaryService,
+                              PatientDtoAssembler assembler) {
         this.patientRepository = patientRepository;
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.modelMapper = modelMapper;
+        this.patientSummaryService = patientSummaryService;
+        this.assembler = assembler;
     }
 
     @Override
@@ -59,6 +67,8 @@ public class PatientServiceImpl implements PatientService {
 
         Patient patient = modelMapper.map(requestDto, Patient.class);
         patient.setId(null);
+        patient.setAllergyStatus(null); // set below through the allergy rules, not copied by the mapper
+        patient.setAllergies(null);
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new TenantMismatchException("Tenant mismatch"));
         patient.setTenant(tenant);
@@ -69,6 +79,10 @@ public class PatientServiceImpl implements PatientService {
         patient.setCreatedBy(createdByUser);
 
         Patient savedPatient = patientRepository.save(patient);
+        if (requestDto.getAllergyStatus() != null) {
+            patientSummaryService.applyAllergyChange(savedPatient, requestDto.getAllergyStatus(), requestDto.getAllergies(), createdByUser);
+            patientRepository.save(savedPatient);
+        }
         return savedPatient.getId().toString();
     }
 
@@ -80,13 +94,11 @@ public class PatientServiceImpl implements PatientService {
         if (!patient.getTenant().getId().equals(tenantId)) {
             throw new TenantMismatchException("Tenant mismatch");
         }
-        PatientResponseDto dto = modelMapper.map(patient, PatientResponseDto.class);
-        dto.setAge(PatientAgeCalculator.calculateAge(patient.getDob()));
-        return dto;
+        return assembler.toFullDto(patient);
     }
 
     @Override
-    public PatientResponseDto updatePatient(UUID tenantId, UUID patientId, PatientRequestDto requestDto) {
+    public PatientResponseDto updatePatient(UUID tenantId, UUID currentUserId, UUID patientId, PatientRequestDto requestDto) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new PatientNotFoundException("Patient with ID " + patientId + " not found"));
 
@@ -101,9 +113,15 @@ public class PatientServiceImpl implements PatientService {
         if (requestDto.getContact() != null) patient.setContact(requestDto.getContact());
         if (requestDto.getAddress() != null) patient.setAddress(requestDto.getAddress());
 
+        if (requestDto.getAllergyStatus() != null) {
+            User editor = userRepository.findById(currentUserId)
+                    .orElseThrow(() -> new UserNotFoundException("Current user not found"));
+            patientSummaryService.applyAllergyChange(patient, requestDto.getAllergyStatus(), requestDto.getAllergies(), editor);
+        }
+
         patient.setUpdatedAt(LocalDateTime.now());
         patientRepository.save(patient);
-        return modelMapper.map(patient, PatientResponseDto.class);
+        return assembler.toListDto(patient);
     }
 
     @Override
@@ -113,11 +131,7 @@ public class PatientServiceImpl implements PatientService {
                         tenantId, query, query
                 );
         return patients.stream()
-                .map(p -> modelMapper.map(p, PatientResponseDto.class))
-                .peek(dto -> {
-                    String age = PatientAgeCalculator.calculateAge(dto.getDob());
-                    dto.setAge(age);
-                })
+                .map(assembler::toListDto)
                 .collect(Collectors.toList());
     }
 }

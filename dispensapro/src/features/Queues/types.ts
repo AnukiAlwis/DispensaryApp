@@ -19,4 +19,10 @@ export interface Queue {
   inProgressAt?: string | null;
   servedAt?: string | null;
   remarks?: string;
+  /** The linked visit; null for an entry made before visits and queue entries were linked. */
+  visitId?: string | null;
+  /** Only in the start-consultation response. */
+  prescriptionId?: string | null;
+  /** Only in the start-consultation response. */
+  billId?: string | null;
 }

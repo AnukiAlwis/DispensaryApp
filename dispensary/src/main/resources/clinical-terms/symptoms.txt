@@ -1,0 +1,37 @@
+# Starter list: SYMPTOMS (one per line; blank lines and lines starting with # are ignored).
+# SAMPLE ONLY: replace with the doctor-approved list. Each clinic receives this list once.
+Abdominal pain
+Back pain
+Blurred vision
+Body aches
+Breathlessness
+Chest pain
+Chills
+Constipation
+Cough
+Diarrhoea
+Dizziness
+Dry cough
+Ear pain
+Fainting
+Fatigue
+Fever
+Headache
+Heartburn
+Itching
+Joint pain
+Loss of appetite
+Muscle cramps
+Nausea
+Night sweats
+Palpitations
+Productive cough
+Rash
+Runny nose
+Shortness of breath
+Sneezing
+Sore throat
+Swelling of ankles
+Vomiting
+Weight loss
+Wheezing

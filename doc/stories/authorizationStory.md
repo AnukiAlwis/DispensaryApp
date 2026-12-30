@@ -45,7 +45,7 @@ The following role-permission mappings are the authoritative source of truth for
 
 | Permission | ADMIN | DOCTOR | NURSE | PHARMACIST | RECEPTIONIST |
 |------------|-------|--------|-------|------------|--------------|
-| PATIENT_VIEW | ✅ | ✅ | ✅ | ✅ | ✅ |
+| PATIENT_VIEW | ❌ | ✅ | ✅ | ✅ | ✅ |
 | PATIENT_EDIT | ❌ | ✅ | ✅ | ❌ | ✅ |
 | PATIENT_DELETE | ❌ | ✅ | ✅ | ❌ | ✅ |
 | VISIT_VIEW | ❌ | ✅ | ✅ | ✅ | ✅ |
@@ -68,7 +68,7 @@ The following role-permission mappings are the authoritative source of truth for
 | ROLE_MANAGE | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 **System Roles** are predefined roles with fixed permissions, shared across all tenants:
-- **ADMIN**: User management, role management, patient viewing (4 permissions)
+- **ADMIN**: User management and role management only (USER_VIEW, USER_MANAGE, ROLE_MANAGE, CLINICAL_TERMS_MANAGE). No patient data and no booking (changed 2026-12-29, bug 9). After login an admin lands on the Roles page.
 - **DOCTOR**: Full patient management, consultations, visits, discounts, queue management, prescription viewing, pharmacy viewing(medicine view), user viewing (14 permissions)
 - **NURSE**: Patient management, visit management, queue management, user viewing (7 permissions)
 - **PHARMACIST**: Prescription viewing and dispensing, pharmacy management, pharmacy viewing, patient viewing, visit management, user viewing (8 permissions)
@@ -194,10 +194,12 @@ private List<String> computeEffectivePermissions(User user) {
 
 ## 5. Permission-Based Access Control Matrix
 
+> Note (2026-12-29): the "Roles" column below is older than the role table above and lists ADMIN in rows ADMIN never had. The role table above and DataInitializer are what the app uses. ADMIN has no patient, visit, consultation, pharmacy or queue permissions.
+
 | Feature | Permission | Typical Roles | Controller Endpoints |
 |---------|-----------|---------------|---------------------|
 | **Patients** | | | |
-| View patient list/details | PATIENT_VIEW | All roles | GET /patients, GET /patients/{id} |
+| View patient list/details | PATIENT_VIEW | All roles except ADMIN | GET /patients, GET /patients/{id} |
 | Create/edit patient | PATIENT_EDIT | DOCTOR, ADMIN | POST /patients, PUT /patients/{id} |
 | Delete patient | PATIENT_DELETE | ADMIN | DELETE /patients/{id} |
 | **Consultations** | | | |

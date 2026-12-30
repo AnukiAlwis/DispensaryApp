@@ -11,4 +11,7 @@ public class BillDiscountUpdateDto {
 
     @Min(0) @Max(100)
     private Integer pharmacyDiscountPct;
+
+    @Min(0) @Max(100)
+    private Integer treatmentDiscountPct;
 }

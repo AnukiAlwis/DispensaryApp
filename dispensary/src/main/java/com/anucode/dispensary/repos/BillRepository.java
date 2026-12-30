@@ -21,7 +21,4 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
 
     @Query("SELECT COALESCE(SUM(b.grandTotal), 0) FROM Bill b WHERE b.tenant.id = :tenantId AND b.prescription.doctor.id = :doctorId AND b.status = 'PAID' AND CAST(b.createdAt AS date) = :date")
     BigDecimal sumIncomeByDoctorAndDate(@Param("tenantId") UUID tenantId, @Param("doctorId") UUID doctorId, @Param("date") LocalDate date);
-
-    @Query("SELECT COALESCE(SUM((b.doctorFee * COALESCE(b.doctorDiscountPct, 0) / 100) + (b.medicineTotal * COALESCE(b.pharmacyDiscountPct, 0) / 100)), 0) FROM Bill b WHERE b.tenant.id = :tenantId AND b.prescription.doctor.id = :doctorId AND b.status != 'VOID' AND CAST(b.createdAt AS date) = :date")
-    BigDecimal sumCharityByDoctorAndDate(@Param("tenantId") UUID tenantId, @Param("doctorId") UUID doctorId, @Param("date") LocalDate date);
 }

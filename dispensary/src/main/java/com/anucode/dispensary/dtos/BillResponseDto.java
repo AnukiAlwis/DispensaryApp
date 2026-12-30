@@ -21,6 +21,16 @@ public class BillResponseDto {
     private Integer pharmacyDiscountPct;
     private BigDecimal medicineTotalFinal;
 
+    private BigDecimal treatmentTotal;
+    private Integer treatmentDiscountPct;
+    private BigDecimal treatmentTotalFinal;
+
+    /** When the bill was last calculated; null = never calculated. */
+    private LocalDateTime calculatedAt;
+
+    /** True when the prescription or a priced treatment changed after the bill was calculated. */
+    private Boolean isStale;
+
     private BigDecimal grandTotal;
 
     private String status; // DUE, PAID, VOID

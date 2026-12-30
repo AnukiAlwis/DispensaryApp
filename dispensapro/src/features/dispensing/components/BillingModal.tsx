@@ -81,10 +81,9 @@ export default function BillingModal({
 
       if (billData.patientId) {
         try {
+          // The bill's own visit (the list carries the visit notes), not the patient's newest visit
           const visits = await visitService.getAllByPatientId(billData.patientId);
-          if (visits && visits.length > 0) {
-            setVisit(visits[0]);
-          }
+          setVisit(visits?.find((v) => v.id === billData.visitId) ?? null);
         } catch (visitErr) {
           console.error("Error loading visits:", visitErr);
         }
@@ -301,6 +300,20 @@ export default function BillingModal({
                     <Typography>Medicine Total:</Typography>
                     <Typography>{formatCurrency(bill.medicineTotal)}</Typography>
                   </Box>
+                  {(bill.treatmentTotal ?? 0) > 0 && (
+                    <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                      <Typography>Treatments:</Typography>
+                      <Typography>{formatCurrency(bill.treatmentTotal ?? 0)}</Typography>
+                    </Box>
+                  )}
+                  {(bill.treatmentDiscountPct ?? 0) > 0 && (bill.treatmentTotal ?? 0) > 0 && (
+                    <Box sx={{ display: "flex", justifyContent: "space-between" }}>
+                      <Typography>Treatments Discount ({bill.treatmentDiscountPct}%):</Typography>
+                      <Typography>
+                        -{formatCurrency(((bill.treatmentTotal ?? 0) * (bill.treatmentDiscountPct ?? 0)) / 100)}
+                      </Typography>
+                    </Box>
+                  )}
                   {(bill.doctorDiscountPct ?? 0) > 0 && (
                     <Box sx={{ display: "flex", justifyContent: "space-between" }}>
                       <Typography>Doctor Discount ({bill.doctorDiscountPct}%):</Typography>

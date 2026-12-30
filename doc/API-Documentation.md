@@ -870,43 +870,18 @@ Retrieves medicines for a prescription, sorted by frequency (highest to lowest) 
 
 ## Queue Management API
 
-### Create Queue Entry
+### Create Queue Entry (blocked)
 **POST** `/queue`
 
-Adds a patient to the consultation queue.
-
-**Request Body:**
-```json
-{
-  "patientId": "550e8400-e29b-41d4-a716-446655440000",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440001",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL"
-}
-```
+A queue entry is never created on its own. Booking a patient with **POST** `/visits` creates the visit and its queue entry together.
 
 **Response:**
 ```
-201 Created
-Location: /queue/{queueId}
+410 Gone
 ```
 ```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "patientId": "550e8400-e29b-41d4-a716-446655440001",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
-  "status": "WAITING",
-  "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T09:00:00"
-}
+{ "error": "Use POST /visits" }
 ```
-
-**Status Codes:**
-- `201` - Queue entry created successfully
-- `400` - Invalid request data
 
 ---
 
@@ -945,57 +920,49 @@ Marks a patient as checked-in for consultation.
 ### Start Consultation
 **PATCH** `/queue/{id}/start`
 
-Marks consultation as started for a patient.
+Starts the consultation in one step: the queue entry becomes `IN_PROGRESS`, and the prescription and bill of the entry's own visit are found or created. Calling it again on an entry that is already `IN_PROGRESS` returns the same ids and creates nothing (safe to retry).
+
+**Required Permission:** `QUEUE_MANAGE`
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
 
-**Response:**
+**Response:** the queue entry, plus the ids of its visit, prescription and bill
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "patientId": "550e8400-e29b-41d4-a716-446655440001",
   "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
   "status": "IN_PROGRESS",
   "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T09:30:00"
+  "queueDate": "2026-12-29",
+  "inProgressAt": "2026-12-29T09:30:00",
+  "visitId": "550e8400-e29b-41d4-a716-446655440010",
+  "prescriptionId": "550e8400-e29b-41d4-a716-446655440011",
+  "billId": "550e8400-e29b-41d4-a716-446655440012"
 }
 ```
 
 **Status Codes:**
-- `200` - Consultation started successfully
+- `200` - Consultation started (or was already started)
+- `400` - "This queue entry has no visit" (an entry made before visits and queue entries were linked), or the entry is not checked in
 - `404` - Queue entry not found
 
 ---
 
-### Complete Consultation
+### Serve Queue Entry
 **PATCH** `/queue/{id}/serve`
 
-Marks consultation as completed for a patient.
+Marks the queue entry `SERVED`. Normally not needed: completing the consultation (**POST** `/visits/{visitId}/consultation/complete`) closes the visit and serves its queue entry in the same step. Serving an entry that is already `SERVED` returns it unchanged.
+
+**Required Permission:** `QUEUE_MANAGE`
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
 
-**Response:**
-```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "patientId": "550e8400-e29b-41d4-a716-446655440001",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440002",
-  "visitType": "CONSULTATION",
-  "priority": "NORMAL",
-  "status": "COMPLETED",
-  "queueNumber": 1,
-  "createdAt": "2024-01-15T09:00:00",
-  "updatedAt": "2024-01-15T10:00:00"
-}
-```
-
 **Status Codes:**
-- `200` - Consultation completed successfully
+- `200` - Entry served (or already served)
+- `400` - Entry is not in progress
 - `404` - Queue entry not found
 
 ---
@@ -1003,7 +970,7 @@ Marks consultation as completed for a patient.
 ### Mark No Show
 **PATCH** `/queue/{id}/no-show`
 
-Marks a patient as no-show for their appointment.
+Marks a patient as no-show. The entry's visit, if still `OPEN`, becomes `CANCELLED` and its consultation draft is abandoned.
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
@@ -1032,7 +999,7 @@ Marks a patient as no-show for their appointment.
 ### Remove from Queue
 **PATCH** `/queue/{id}/remove`
 
-Removes a patient from the queue.
+Removes a patient from the queue. The entry's visit, if still `OPEN`, becomes `CANCELLED` and its consultation draft is abandoned.
 
 **Path Parameters:**
 - `id` (UUID) - Queue entry ID
@@ -1571,17 +1538,18 @@ Retrieves all tenants in the system.
 ### Create User
 **POST** `/users`
 
-Creates a new user account.
+Creates a new user account. Requires `USER_MANAGE`.
 
-**Request Body:**
+The admin never chooses the password: the system makes a random 12-character temporary password, stores only its hash, and returns it **once** in `temporaryPassword`. The user must change it at first login. A `password` field in the request is ignored.
+
+**Request Body:** (`roles` are role objects: `id` links the role, `name` drives the doctor-charge rule; `doctorCharge` is required, 100 to 3000, only for DOCTOR)
 ```json
 {
   "username": "johndoe",
   "email": "john.doe@hospital.com",
-  "password": "SecurePass123!",
   "fullName": "John Doe",
   "phone": "+94771234567",
-  "roles": ["DOCTOR"],
+  "roles": [{ "id": "2ba7e28f-cad2-41b0-a252-878dd11f294e", "name": "DOCTOR" }],
   "displayPosition": "DOCTOR",
   "doctorCharge": 1500.00
 }
@@ -1605,13 +1573,17 @@ Location: /users/{userId}
   "doctorCharge": 1500.00,
   "tenantId": "550e8400-e29b-41d4-a716-446655440001",
   "createdAt": "2024-01-15T08:00:00",
-  "updatedAt": "2024-01-15T08:00:00"
+  "updatedAt": "2024-01-15T08:00:00",
+  "isActive": true,
+  "mustChangePassword": true,
+  "temporaryPassword": "Xy7#kPq2mN4z"
 }
 ```
 
 **Status Codes:**
 - `201` - User created successfully
 - `400` - Invalid request data
+- `409` - Username already exists for this tenant
 
 ---
 
@@ -1694,10 +1666,40 @@ Updates user information.
 
 ---
 
+### Reset Password
+**POST** `/users/{id}/reset-password`
+
+Requires `USER_MANAGE`. Gives the user a new temporary password (returned once), forces a change at next login, signs the user out everywhere, and records who reset it and when (shown to the user on the Change password page). A user of another clinic answers 404.
+
+**Response:**
+```json
+{ "temporaryPassword": "Hq4!mZ8wPa2r" }
+```
+
+**Status Codes:**
+- `200` - Password reset
+- `404` - User not found
+
+---
+
+### Deactivate / Activate User
+**PATCH** `/users/{id}/deactivate` and **PATCH** `/users/{id}/activate`
+
+Requires `USER_MANAGE`. Deactivate stops the user logging in (`401 "User account is disabled"`) and signs them out: refresh tokens stop working now, the current access token ends within 10 minutes. An admin cannot deactivate their own account. A user of another clinic answers 404.
+
+**Response:** the user (same shape as Get User) with the new `isActive`.
+
+**Status Codes:**
+- `200` - Done
+- `400` - "You cannot deactivate your own account"
+- `404` - User not found
+
+---
+
 ### List Users
 **GET** `/users`
 
-Retrieves all users with optional role filtering.
+Retrieves all users with optional role filtering. Every user response (get, update, list) also has `isActive` and `mustChangePassword`; only the create response has `temporaryPassword`.
 
 **Query Parameters:**
 - `roles` (Array, optional) - Filter by user roles
@@ -1753,19 +1755,18 @@ Retrieves the daily summary for the current user (doctor) for today's date.
 
 ## Visit Management API
 
-### Create Visit
+### Book a Visit
 **POST** `/visits`
 
-Creates a new patient visit record.
+Books a patient for today: creates the queue entry (status `BOOKED`, next queue number for the doctor) and the visit (status `OPEN`, doctor fee from the doctor's charge) together, linked, in one transaction. If anything fails, nothing is saved.
+
+**Required Permission:** `VISIT_BOOK`
 
 **Request Body:**
 ```json
 {
   "patientId": "550e8400-e29b-41d4-a716-446655440000",
-  "doctorId": "550e8400-e29b-41d4-a716-446655440001",
-  "visitType": "CONSULTATION",
-  "chiefComplaint": "Headache and fever",
-  "notes": "Patient reports symptoms for 3 days"
+  "doctorId": "550e8400-e29b-41d4-a716-446655440001"
 }
 ```
 
@@ -1775,12 +1776,19 @@ Creates a new patient visit record.
 Location: /visits/{visitId}
 ```
 ```json
-"VISIT-2024-001"
+{
+  "visitId": "550e8400-e29b-41d4-a716-446655440010",
+  "queueId": "550e8400-e29b-41d4-a716-446655440020",
+  "queueNumber": 3
+}
 ```
 
 **Status Codes:**
-- `201` - Visit created successfully
-- `400` - Invalid request data
+- `201` - Booked
+- `400` - "Not a doctor" (the chosen user has no `DOCTOR` role), or invalid request data
+- `403` - User lacks `VISIT_BOOK`
+- `404` - Patient or doctor not found (also for another clinic's patient or doctor)
+- `409` - "Patient already in queue for this doctor today" (an earlier entry is still booked, waiting or in progress)
 
 ---
 
@@ -1792,12 +1800,15 @@ Retrieves visit details by ID.
 **Path Parameters:**
 - `id` (UUID) - Visit ID
 
-**Response:**
+**Response:** (`queueEntryId`, `queueNumber` and `queueStatus` come from the visit's queue entry; they are `null` for an older visit that has no queue entry. The same three fields are on every visit returned by **PUT** `/visits/{id}/status` and **GET** `/visits`.)
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "patientId": "550e8400-e29b-41d4-a716-446655440001",
   "doctorId": "550e8400-e29b-41d4-a716-446655440002",
+  "queueEntryId": "550e8400-e29b-41d4-a716-446655440020",
+  "queueNumber": 3,
+  "queueStatus": "CHECKED_IN_WAITING",
   "visitType": "CONSULTATION",
   "status": "ACTIVE",
   "chiefComplaint": "Headache and fever",
@@ -1816,7 +1827,7 @@ Retrieves visit details by ID.
 ### Update Visit Status
 **PUT** `/visits/{id}/status`
 
-Updates the status of a visit.
+Updates the status of a visit. Cancelling a visit also removes its queue entry if it is still `BOOKED` or `CHECKED_IN_WAITING`; cancelling is refused while the queue entry is `IN_PROGRESS` ("Consultation in progress; finish or abandon it first", 400).
 
 **Path Parameters:**
 - `id` (UUID) - Visit ID
@@ -2027,6 +2038,125 @@ All monetary values use decimal format with 2 decimal places (e.g., `1500.00`)
 
 ---
 
+## Clinical Terms API
+
+Per-clinic word lists used for suggestions while typing clinical notes: `SYMPTOM` (Presenting complaint, Examination findings) and `DISEASE` (Working diagnosis, History Summary). Every request is scoped to the caller's tenant; another clinic's word is answered as `404`.
+
+### List Terms
+**GET** `/clinical-terms?category=SYMPTOM`
+
+`category` is optional (`SYMPTOM` or `DISEASE`); without it both lists are returned. Sorted A–Z.
+
+**Required Permission:** `CONSULT_VIEW`, `PATIENT_VIEW` or `CLINICAL_TERMS_MANAGE`
+
+**Response:**
+```json
+[
+  {
+    "id": "3012c78d-c5ae-4246-b817-e2cc0ba02251",
+    "category": "SYMPTOM",
+    "term": "Headache",
+    "createdByName": "Dr. John Doe",
+    "createdAt": "2026-12-21T12:20:05",
+    "updatedByName": null,
+    "updatedAt": null
+  }
+]
+```
+`createdByName` is `null` for words from the starter list.
+
+### Add Term
+**POST** `/clinical-terms` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "category": "SYMPTOM", "term": "Night sweats" }
+```
+The word is trimmed (1–255 characters). Responses: `201` with the term; `400` for a blank or too long word; `409` `{"error": "'headache' is already in the list"}` when the list already has it (case-insensitive).
+
+### Add Many Terms
+**POST** `/clinical-terms/bulk` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "category": "DISEASE", "terms": ["Scabies", "", "scabies", "Asthma"] }
+```
+At most 2000 lines. Blank, too long and duplicate lines (including repeats within the request) are skipped, not rejected.
+
+**Response (200):**
+```json
+{ "added": [ { "term": "Scabies", "...": "..." } ], "skippedCount": 3, "skipped": ["scabies", "Asthma"] }
+```
+
+### Edit Term
+**PUT** `/clinical-terms/{id}` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+```json
+{ "term": "Diabetes mellitus" }
+```
+Responses: `200` with the term; `409` if another word in the same list already has that text; `404` for an unknown id. Changing only the letter case of the same word is allowed. Text already saved in consultations and patient records is not changed.
+
+### Delete Term
+**DELETE** `/clinical-terms/{id}` — **Required Permission:** `CLINICAL_TERMS_MANAGE`
+
+`204` on success, `404` for an unknown id. The word is no longer suggested; saved notes are not changed.
+
+---
+
+## Dashboards API
+
+Read-only figures for the Dashboard page. **My day** (`/dashboard/doctor/*`) always uses the signed-in doctor and never takes a doctor id. **Clinic** (`/dashboard/owner/*`) covers the whole clinic. Every figure is limited to the caller's clinic. Users without the permission get `403`; an unknown `period` or `status` gets `400`.
+
+**Required Permission:** `DASHBOARD_DOCTOR_VIEW` for `/dashboard/doctor/*`, `DASHBOARD_OWNER_VIEW` for `/dashboard/owner/*`
+
+### Periods
+`period` is `today` (default), `this-week`, `this-month` or `last-month`. Weeks start on Monday. Today, This week and This month run up to now and are compared with the same part of the period before, up to the same time (This month on the 15th at 11:00 is compared with the 1st 00:00 to the 15th 11:00 of last month; when last month has no such day, all of last month is used). Last month is compared with the whole month before it. Times use the server's zone, or `app.timezone` when set.
+
+Every period-based response has a `period` object; build date labels from it:
+```json
+"period": {
+  "period": "THIS_MONTH",
+  "from": "2026-12-01T00:00:00", "to": "2026-12-15T11:00:00",
+  "previousFrom": "2026-11-01T00:00:00", "previousTo": "2026-11-15T11:00:00",
+  "runsToNow": true, "now": "2026-12-15T11:00:00"
+}
+```
+Ranges include `from` and exclude `to`. A comparison is `{ "change": "UP" | "DOWN" | "SAME" | "NEW" | "NONE", "percent": 12, "difference": 1500 }`: `NEW` when the compared value was 0, `NONE` when both are 0 (show nothing). An average is `{ "minutes": 21.4, "count": 486 }` (`minutes` is `null` when `count` is 0).
+
+### Figure definitions
+- **Revenue**: grand total of PAID bills, dated by the bill's creation time. Unpaid (DUE) and VOID bills are not counted.
+- **Revenue split**: doctor fees, medicine and treatments after their discounts; adds up to revenue.
+- **Discounts given**: doctor fee, medicine and treatment discounts on paid bills.
+- **Fees earned** (My day): the doctor fee after discount on the doctor's paid bills.
+- **Average bill**: revenue divided by the number of paid bills.
+- **Patients seen**: queue entries marked SERVED in the period.
+- **Waiting time**: check-in to consultation start. **Consultation time**: consultation start to served. Entries missing either time are left out.
+- **New patient**: their first served visit at this clinic is in the period; everyone else is returning.
+- **Unpaid**: DUE bills created in the period that have an amount (never-calculated bills are not money owed yet).
+- **No-shows**: queue entries with status NO_SHOW booked for a day in the period.
+
+### My day
+| Endpoint | Returns |
+|---|---|
+| **GET** `/dashboard/doctor/queue` | Right now, whatever the period: `waiting`, `longestWaitMinutes`, `next` (earliest check-in: `queueId`, `queueNumber`, `patientName`, `minutes` waited) and `inConsultation` (minutes since the consultation started) |
+| **GET** `/dashboard/doctor/activity?period=` | `patientsSeen`, `patientsSeenChange`, `consultation` (average) |
+| **GET** `/dashboard/doctor/money?period=` | `feesEarned`, `feesEarnedChange`, `discountsGiven`, `paidBills` |
+| **GET** `/dashboard/doctor/unfinished` | `items`, oldest first: `kind` (`CONSULTATION_NOT_COMPLETED` or `BILL_NOT_CALCULATED`), `visitId`, `patientId`, `patientName`, `since` (visit opened), `inConsultationNow` |
+| **GET** `/dashboard/doctor/clinical?period=` | `topDiagnoses` (top 5 working-diagnosis entries of completed consultations, split on `,` `;` and new lines, case-insensitive), `completedConsultations`, `patientsSeen`, `newPatients`, `returningPatients` |
+| **GET** `/dashboard/doctor/visits?period=&page=0&size=10` | The doctor's patients seen (records page) |
+| **GET** `/dashboard/doctor/bills?period=&page=0&size=10` | The doctor's paid bills (records page) |
+
+### Clinic
+| Endpoint | Returns |
+|---|---|
+| **GET** `/dashboard/owner/money?period=` | `revenue`, `revenueChange`, `split` (`doctorFees`, `medicine`, `treatments`), `discountsGiven`, `paidBills`, `averageBill`, `unpaidTotal`, `unpaidBills` |
+| **GET** `/dashboard/owner/revenue-series?period=` | `bucket` (`HOUR` for today, otherwise `DAY`) and `points` (`date`, `hour`, `current`, `previous`; `previous` is `null` where the compared period has no such day) |
+| **GET** `/dashboard/owner/flow?period=` | `patientsSeen`, `patientsSeenChange`, `newPatients`, `returningPatients`, `waiting`, `waitingChange` (`difference` in minutes), `noShows`, `patientsPerBucket`, `checkInsByHour` (24 counts) |
+| **GET** `/dashboard/owner/doctors?period=` | `rows` (one per doctor who saw patients or had paid bills, sorted by revenue) and `totals` (averages across all patients) |
+| **GET** `/dashboard/owner/bills?period=&status=paid&page=0&size=10` | Paid (`status=paid`, default) or unpaid (`status=unpaid`) bills |
+| **GET** `/dashboard/owner/visits?period=&doctorId=&page=0&size=10` | Patients seen, optionally for one doctor |
+| **GET** `/dashboard/owner/no-shows?period=&page=0&size=10` | No-shows |
+
+A records page is `{ "period": {...}, "total": 412, "sum": 1250000, "page": 0, "size": 10, "items": [...] }`, newest first; `total` and `sum` cover all records, `sum` is `null` for visits. `size` is at most 100.
+
 ## Authentication and Authorization
 
 ### Authentication Endpoints
@@ -2054,15 +2184,22 @@ Authenticates a user and returns JWT tokens.
     "id": "550e8400-e29b-41d4-a716-446655440000",
     "username": "doctor",
     "fullName": "Dr. John Doe",
-    "role": "DOCTOR"
+    "roles": ["DOCTOR"],
+    "permissions": ["PATIENT_VIEW", "CONSULT_VIEW"],
+    "displayPosition": "DOCTOR",
+    "mustChangePassword": false,
+    "passwordResetBy": null,
+    "passwordResetAt": null
   }
 }
 ```
 
+**Must change password:** when the user has a new account or an admin reset their password, the response has `mustChangePassword: true`, an empty `permissions` list, and (after an admin reset) `passwordResetBy` / `passwordResetAt`. The access token is restricted: every request except `POST /api/auth/change-password`, `GET /api/auth/me` and `POST /api/auth/logout` answers `403 {"error": "Change your password first", "code": "PASSWORD_CHANGE_REQUIRED"}`. Refresh keeps the restriction until the password is changed.
+
 **Status Codes:**
 - `200` - Login successful
-- `401` - Invalid credentials
-- `404` - Tenant or user not found
+- `401` - Wrong username or password (same message for both: "Invalid username or password"), unknown tenant code, or "User account is disabled"
+- `400` - Missing or too short fields
 
 #### Refresh Token
 **POST** `/api/auth/refresh`
@@ -2093,6 +2230,27 @@ Refreshes an access token using a refresh token.
 **Status Codes:**
 - `200` - Token refreshed successfully
 - `401` - Invalid or expired refresh token
+
+#### Change Password
+**POST** `/api/auth/change-password`
+
+Any logged-in user, including one with the restricted "must change password" token.
+
+**Request Body:**
+```json
+{
+  "currentPassword": "Xy7#kPq2mN4z",
+  "newPassword": "Clinic#2027"
+}
+```
+
+**Rules for the new password:** 8 to 128 characters, an uppercase letter, a lowercase letter, a number and a symbol, not the same as the username, different from the current password. Passwords do not expire.
+
+**Response:** same shape as Login, with full permissions and `mustChangePassword: false`. All the user's other sessions are signed out (their refresh tokens stop working).
+
+**Status Codes:**
+- `200` - Password changed
+- `400` - "Current password is incorrect", or "The new password needs: ..." listing every broken rule
 
 #### Logout
 **POST** `/api/auth/logout`
@@ -2208,3 +2366,7 @@ This documentation has been updated to reflect the actual API implementation. Ke
 - Response structures align with actual DTO implementations
 - Status codes reflect actual HTTP responses from controllers
 - Added missing endpoints that exist in implementation but were not documented
+- Added the Clinical Terms API (`/clinical-terms`) and the `CLINICAL_TERMS_MANAGE` permission
+- Requests refused by a permission check now return `403` instead of `500`
+- Added the Dashboards API (`/dashboard/doctor/*`, `/dashboard/owner/*`).
+- The top summary bar's charity (`/summary/today`) now also includes treatment discounts.

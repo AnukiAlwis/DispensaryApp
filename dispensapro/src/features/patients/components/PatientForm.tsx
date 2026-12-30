@@ -1,6 +1,7 @@
-import { TextField, Box, MenuItem, Button, Typography, Stack, Alert } from "@mui/material";
+import { TextField, Box, MenuItem, Button, Typography, Stack, Alert, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup } from "@mui/material";
 import { useState } from "react";
-import { Patient } from "../types";
+import { AllergyStatus, Patient } from "../types";
+import { allergyLines } from "../utils/allergies";
 
 interface PatientFormProps {
   initialValues?: Partial<Patient>;
@@ -27,6 +28,9 @@ export default function PatientForm({
     gender: initialValues?.gender || null,
     contact: initialValues?.contact || "",
     address: initialValues?.address || "",
+    // Every patient starts as "not yet asked": an empty list must never read as "no allergies".
+    allergyStatus: initialValues?.allergyStatus || "NOT_ASKED",
+    allergies: initialValues?.allergies || "",
   });
 
   const handleChange =
@@ -44,8 +48,10 @@ export default function PatientForm({
     return yesterday.toISOString().split('T')[0];
   };
 
+  const needsAllergyList = form.allergyStatus === "HAS_ALLERGIES" && allergyLines(form.allergies).length === 0;
+
   const isFormValid =
-    form.firstName.trim() && form.lastName.trim() && form.contact.trim() && form.dob;
+    form.firstName.trim() && form.lastName.trim() && form.contact.trim() && form.dob && !needsAllergyList;
 
   const isButtonDisabled = !isFormValid || !!submitError;
 
@@ -127,6 +133,42 @@ export default function PatientForm({
         </Box>
       </Box>
 
+      {/* Allergies */}
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 1, fontSize: "0.95rem" }}>
+          Allergies
+        </Typography>
+        <FormControl>
+          <FormLabel id="patient-allergy-status" sx={{ fontSize: "0.8rem" }}>
+            Allergy status
+          </FormLabel>
+          <RadioGroup
+            row
+            aria-labelledby="patient-allergy-status"
+            value={form.allergyStatus}
+            onChange={(e) => setForm({ ...form, allergyStatus: e.target.value as AllergyStatus })}
+          >
+            <FormControlLabel value="NOT_ASKED" control={<Radio size="small" />} label="Not yet asked" />
+            <FormControlLabel value="NONE_KNOWN" control={<Radio size="small" />} label="No known allergies" />
+            <FormControlLabel value="HAS_ALLERGIES" control={<Radio size="small" />} label="Has allergies" />
+          </RadioGroup>
+        </FormControl>
+        {form.allergyStatus === "HAS_ALLERGIES" && (
+          <TextField
+            label="Allergies (one per line)"
+            value={form.allergies || ""}
+            onChange={(e) => setForm({ ...form, allergies: e.target.value })}
+            multiline
+            minRows={2}
+            fullWidth
+            required
+            error={needsAllergyList}
+            helperText={needsAllergyList ? "Add at least one allergy" : "e.g. Penicillin"}
+            sx={{ mt: 1.5 }}
+          />
+        )}
+      </Box>
+
       {/* Error Display */}
       {submitError && (
         <Alert 
@@ -147,7 +189,7 @@ export default function PatientForm({
         <Button
           variant="contained"
           color="primary"
-          onClick={() => onSubmit(form)}
+          onClick={() => onSubmit({ ...form, allergies: form.allergyStatus === "HAS_ALLERGIES" ? form.allergies : "" })}
           disabled={isButtonDisabled}
         >
           {submitLabel}

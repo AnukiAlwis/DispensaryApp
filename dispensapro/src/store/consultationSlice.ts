@@ -8,10 +8,6 @@ const defaultConsultationSessionState: ConsultationSessionState = {
   visitId: null,
   prescriptionId: null,
   billId: null,
-  startedAt: null,
-  clinicalNotes: "",
-  doctorDiscountPct: 0,
-  pharmacyDiscountPct: 0,
 };
 
 const consultationSlice = createSlice({
@@ -26,7 +22,6 @@ const consultationSlice = createSlice({
         visitId: string;
         prescriptionId: string;
         billId: string;
-        startedAt: string;
       }>
     ) => {
       state.status = "active";
@@ -35,31 +30,13 @@ const consultationSlice = createSlice({
       state.visitId = action.payload.visitId;
       state.prescriptionId = action.payload.prescriptionId;
       state.billId = action.payload.billId;
-      state.startedAt = action.payload.startedAt;
-      state.clinicalNotes = "";
-      state.doctorDiscountPct = 0;
-      state.pharmacyDiscountPct = 0;
     },
-    setClinicalNotes: (state, action: PayloadAction<string>) => {
-      state.clinicalNotes = action.payload;
-    },
-    setDiscounts: (
-      state,
-      action: PayloadAction<{
-        doctorDiscountPct: number;
-        pharmacyDiscountPct: number;
-      }>
-    ) => {
-      state.doctorDiscountPct = action.payload.doctorDiscountPct;
-      state.pharmacyDiscountPct = action.payload.pharmacyDiscountPct;
-    },
-    clearSession: (state) => {
+    clearSession: () => {
       return defaultConsultationSessionState;
     },
   },
 });
 
-export const { startSession, setClinicalNotes, setDiscounts, clearSession } =
-  consultationSlice.actions;
+export const { startSession, clearSession } = consultationSlice.actions;
 
 export default consultationSlice.reducer;

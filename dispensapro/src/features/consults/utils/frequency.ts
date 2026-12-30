@@ -6,6 +6,8 @@
  * number used to calculate the quantity to dispense.
  */
 
+import { findFrequencyTerm } from "./frequencyTerms";
+
 /**
  * Maps known keyword phrases to how many times per day the dose is taken.
  * Order matters: more specific phrases are checked before generic ones.
@@ -30,6 +32,11 @@ const KEYWORD_TIMES_PER_DAY: Array<{ pattern: RegExp; timesPerDay: number }> = [
  */
 export const parseFrequency = (freq: string): number => {
   if (!freq) return 1;
+
+  // Standard codes from the dropdown (OD, TDS, Q6H, EOD, ...) first, matched exactly.
+  const term = findFrequencyTerm(freq);
+  if (term) return term.timesPerDay;
+
   const lower = freq.toLowerCase().trim();
 
   for (const { pattern, timesPerDay } of KEYWORD_TIMES_PER_DAY) {
@@ -69,5 +76,6 @@ export const calculateQuantity = (
 ): number => {
   const units = parseDosageUnits(dosage);
   const timesPerDay = parseFrequency(frequency);
-  return Math.ceil(units * timesPerDay * duration);
+  // Round away floating-point noise first (Weekly is 1/7 a day: 1 x 1/7 x 14 must be 2, not 3).
+  return Math.ceil(Number((units * timesPerDay * duration).toFixed(6)));
 };

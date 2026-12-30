@@ -1,0 +1,91 @@
+/* Consultation printout. The printable markup is portalled to <body>, outside #root. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  /* Hide all application chrome: sidebar, top bars, tabs, buttons, billing, dialogs and toasts. */
+  #root,
+  .MuiModal-root,
+  .MuiPopover-root,
+  .MuiSnackbar-root {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+    color: #000;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+
+  .print-only h1 {
+    font-size: 18pt;
+    margin: 0 0 2mm;
+  }
+
+  .print-only h2 {
+    font-size: 12pt;
+    margin: 6mm 0 2mm;
+    padding-bottom: 1mm;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-only .print-subtitle {
+    margin: 0 0 4mm;
+    color: #333;
+  }
+
+  .print-only .print-patient {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1mm 8mm;
+    padding: 3mm 0;
+    border-top: 1px solid #000;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-only .print-label {
+    font-weight: 700;
+  }
+
+  .print-only .print-block {
+    margin: 0 0 2mm;
+    white-space: pre-wrap;
+  }
+
+  .print-only table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-only th,
+  .print-only td {
+    border: 1px solid #000;
+    padding: 1.5mm 2mm;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .print-only tr,
+  .print-only .print-section-body {
+    break-inside: avoid;
+  }
+
+  /* The outside prescription is handed to the patient separately: it starts on a new page. */
+  .print-only .print-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+}

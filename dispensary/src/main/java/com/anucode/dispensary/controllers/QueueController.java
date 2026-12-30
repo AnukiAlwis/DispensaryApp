@@ -1,19 +1,17 @@
 package com.anucode.dispensary.controllers;
 
 import com.anucode.dispensary.config.TenantContext;
-import com.anucode.dispensary.dtos.QueueCreateDto;
 import com.anucode.dispensary.dtos.QueueResponseDto;
 import com.anucode.dispensary.security.Permissions;
 import com.anucode.dispensary.services.QueueService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-import jakarta.validation.Valid;
-import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -23,20 +21,10 @@ public class QueueController {
 
     private final QueueService queueService;
 
+    /** A queue entry is never created on its own any more: booking (POST /visits) creates it with its visit. */
     @PostMapping
-    @PreAuthorize("hasAuthority('" + Permissions.QUEUE_MANAGE + "')")
-    public ResponseEntity<QueueResponseDto> createQueue(@Valid @RequestBody QueueCreateDto request) {
-        UUID tenantId = UUID.fromString(TenantContext.getTenantId());
-        UUID currentUserId = TenantContext.getCurrentUser();
-
-        QueueResponseDto queue = queueService.createQueueEntry(tenantId, currentUserId, request);
-
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(queue.getId())
-                .toUri();
-
-        return ResponseEntity.created(location).body(queue);
+    public ResponseEntity<Map<String, String>> createQueue() {
+        return ResponseEntity.status(HttpStatus.GONE).body(Map.of("error", "Use POST /visits"));
     }
 
     @PatchMapping("/{id}/check-in")

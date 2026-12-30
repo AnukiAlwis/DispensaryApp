@@ -2,6 +2,8 @@ package com.anucode.dispensary.controllers;
 
 import com.anucode.dispensary.config.TenantContext;
 import com.anucode.dispensary.dtos.AuthResponse;
+import com.anucode.dispensary.dtos.ChangePasswordRequest;
+import com.anucode.dispensary.exception.AuthenticationFailedException;
 import com.anucode.dispensary.dtos.LoginRequest;
 import com.anucode.dispensary.dtos.RefreshRequest;
 import com.anucode.dispensary.dtos.UserResponseDto;
@@ -38,6 +40,16 @@ public class AuthController {
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest request) {
         authService.logout(request.getRefreshToken());
         return ResponseEntity.noContent().build();
+    }
+
+    /** Any logged-in user, including one with the restricted "change your password first" token. */
+    @PostMapping("/change-password")
+    public ResponseEntity<AuthResponse> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        UUID userId = TenantContext.getCurrentUser();
+        if (userId == null) {
+            throw new AuthenticationFailedException("User not authenticated");
+        }
+        return ResponseEntity.ok(authService.changePassword(userId, request));
     }
 
     @GetMapping("/me")

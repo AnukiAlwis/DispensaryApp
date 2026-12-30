@@ -5,7 +5,6 @@ import {
   Divider,
   Grid,
   TextField,
-  Autocomplete,
   IconButton,
   Tooltip,
 } from "@mui/material";
@@ -13,9 +12,11 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import MedicineAutocomplete from "./MedicineAutocomplete";
 import PrescriptionItemRow from "./PrescriptionItemRow";
+import FrequencyField from "./ClinicalTabs/FrequencyField";
 import { Medicine } from "../../pharmacy/types";
 import { PrescriptionItem, PrescriptionItemRequestDto } from "../types";
 import { prescriptionService } from "../services/prescriptionService";
+import { formatLkr, itemAmount, medicineTotal } from "../utils/billing";
 
 interface PrescriptionBuilderProps {
   prescriptionId: string;
@@ -33,11 +34,9 @@ export default function PrescriptionBuilder({
   onPrescriptionChanged,
 }: PrescriptionBuilderProps) {
   const [draftMedicine, setDraftMedicine] = useState<Medicine | null>(null);
-
   const handleMedicineSelect = (medicine: Medicine) => {
     setDraftMedicine(medicine);
   };
-
   const handleConfirm = async (item: PrescriptionItemRequestDto) => {
     try {
       const addedItem = await prescriptionService.addItem(prescriptionId, item);
@@ -59,11 +58,9 @@ export default function PrescriptionBuilder({
       // apiClient shows error snackbar; do not add locally on failure
     }
   };
-
   return (
     <Box>
       <MedicineAutocomplete onSelect={handleMedicineSelect} disabled={disabled} />
-
       {draftMedicine && (
         <PrescriptionItemRow
           medicine={draftMedicine}
@@ -71,7 +68,6 @@ export default function PrescriptionBuilder({
           disabled={disabled}
         />
       )}
-
       {committedItems.length > 0 && (
         <>
           <Divider sx={{ my: 2 }} />
@@ -81,6 +77,11 @@ export default function PrescriptionBuilder({
           {committedItems.map((item) => (
             <CommittedItemRow key={item.id} item={item} />
           ))}
+          <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }} aria-live="polite">
+            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+              Medicine total {formatLkr(medicineTotal(committedItems))}
+            </Typography>
+          </Box>
         </>
       )}
     </Box>
@@ -91,7 +92,6 @@ function CommittedItemRow({ item }: { item: PrescriptionItem }) {
   const medicineName = `${item.medicineName || item.medicine?.name || "Medicine"} ${
     item.medicineStrength || item.medicine?.strength || ""
   }`.trim();
-
   return (
     <Box
       sx={{
@@ -117,15 +117,7 @@ function CommittedItemRow({ item }: { item: PrescriptionItem }) {
           <TextField fullWidth label="Dosage" value={item.dosage} disabled />
         </Grid>
         <Grid size={{ xs: 12, sm: 2 }}>
-          <Autocomplete
-            freeSolo
-            options={[item.frequency]}
-            value={item.frequency}
-            disabled
-            renderInput={(params) => (
-              <TextField {...params} label="Frequency" fullWidth />
-            )}
-          />
+          <FrequencyField size="medium" value={item.frequency} onChange={() => {}} disabled />
         </Grid>
         <Grid size={{ xs: 12, sm: 1 }}>
           <TextField
@@ -161,8 +153,17 @@ function CommittedItemRow({ item }: { item: PrescriptionItem }) {
             disabled
           />
         </Grid>
-        <Grid size={{ xs: 12, sm: 3 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Grid size={{ xs: 12, sm: 2 }}>
+          <TextField
+            fullWidth
+            label="Amount"
+            value={formatLkr(itemAmount(item))}
+            InputProps={{ readOnly: true }}
+            disabled
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
             <Tooltip title="Coming Soon - Edit functionality pending backend API">
               <span>
                 <IconButton disabled size="small">

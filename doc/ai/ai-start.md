@@ -20,7 +20,7 @@ Located at `@/d:\my\doctor-dispensary-application-2.1\dispensary\src\main\java\c
 - **Entities, DTOs, repos, services** fully fleshed out for all of the above (`entities/`, `dtos/`, `repos/`, `services/` each have 15–31 files).
 - **Multi-tenancy**: `config/TenantContext.java` + `filters/TenantFilter.java` implement per-request tenant isolation (tenant likely passed via header, resolved into a request-scoped context).
 - **Database**: H2 in **file mode** (`./data/dispensary`, `MODE=MYSQL`), NOT in-memory as the root `README.md` incorrectly states. Schema auto-updates (`ddl-auto=update`), so data persists across restarts in `dispensary/data/`.
-- **CORS**: configured via `config/CorsConfig.java`, allowed origin `http://localhost:3000` (frontend dev server).
+- **CORS**: configured via `config/CorsConfig.java`, allowed origin `http://localhost:3005` (frontend dev server).
 - **Security**: `spring-boot-starter-security` is a dependency, but `config/SecurityConfig.java` currently **permits all requests** (`.anyRequest().permitAll()`), CSRF disabled. There is **no authentication/authorization enforced yet** — this is a placeholder pending Phase 5 (see §2).
 - Business rules verified per `doc/TASK.md`: 1 queue entry per patient/doctor/day, 1 visit → 1 prescription → many items, auto bill creation, discount support (incl. 100% free service).
 - Only one backend test file exists: `DispensaryApplicationTests.java` (context-load smoke test) — **no real unit/integration test coverage**.
@@ -89,9 +89,10 @@ cd dispensapro
 npm install
 npm start
 ```
-- Runs on **http://localhost:3000**.
+- Runs on **http://localhost:3005** (port set via `PORT=3005` in `dispensapro/.env`).
 - Create `.env` in `dispensapro/` if not present:
   ```
+  PORT=3005
   REACT_APP_API_BASE_URL=http://localhost:8080/api
   ```
 - Confirm it's working: browser opens to `/patients`, the sidebar renders, and Patients list loads without network errors in devtools console (proves CORS + API wiring is correct).

@@ -19,7 +19,7 @@ import { Queue } from "../../Queues/types";
 
 export default function VisitsPage() {
   const navigate = useNavigate();
-  const canEditVisit = useHasPermission("VISIT_EDIT");
+  const canBookVisit = useHasPermission("VISIT_BOOK");
   const canCheckIn = useHasPermission("QUEUE_CHECKIN");
   const [searchParams] = useSearchParams();
   const patientId = searchParams.get("patientId") || "";
@@ -184,7 +184,7 @@ export default function VisitsPage() {
                 Check-In
               </Button>
             )}
-            {canEditVisit && (
+            {canBookVisit && (
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
@@ -226,6 +226,8 @@ export default function VisitsPage() {
                     time={formatDateTime(v.createdAt)}
                     doctorName={v.doctorName || "Unassigned"}
                     status={v.status}
+                    queueNumber={v.queueNumber}
+                    queueStatus={v.queueStatus}
                     onOpenVisit={() => console.log("Open visit", v.id)}
                     canCheckIn={canCheckIn}
                   />

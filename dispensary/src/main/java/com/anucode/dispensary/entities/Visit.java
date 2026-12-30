@@ -45,8 +45,17 @@ public class Visit {
     @Column(name = "status", nullable = false)
     private Status status;
 
+    /** The queue entry this visit was booked with; null only for visits made before the link existed. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "queue_entry_id", unique = true)
+    private QueueEntry queueEntry;
+
     @Column(name = "doctor_fee", nullable = false)
     private BigDecimal doctorFee;
+
+    /** Last real change to anything that affects the bill (prescription items, priced treatments). */
+    @Column(name = "billing_inputs_changed_at")
+    private LocalDateTime billingInputsChangedAt;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;

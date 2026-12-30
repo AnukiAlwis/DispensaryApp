@@ -4,6 +4,7 @@ import com.anucode.dispensary.dtos.TenantResponseDto;
 import com.anucode.dispensary.entities.Tenant;
 import com.anucode.dispensary.exception.TenantAlreadyExistsException;
 import com.anucode.dispensary.repos.TenantRepository;
+import com.anucode.dispensary.services.ClinicalTermSeeder;
 import com.anucode.dispensary.services.TenantService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import java.util.UUID;
 public class TenantServiceImpl implements TenantService {
 
     private final TenantRepository tenantRepository;
+    private final ClinicalTermSeeder clinicalTermSeeder;
 
     @Override
     public Tenant createTenant(String name, String code) {
@@ -35,7 +37,10 @@ public class TenantServiceImpl implements TenantService {
                 .code(code)
                 .build();
 
-        return tenantRepository.save(tenant);
+        Tenant saved = tenantRepository.save(tenant);
+        // Every new clinic starts with the starter Symptoms and Diseases lists.
+        clinicalTermSeeder.seedIfNeeded(saved);
+        return saved;
     }
 
     @Override
@@ -50,6 +55,18 @@ public class TenantServiceImpl implements TenantService {
                         .createdAt(t.getCreatedAt())
                         .build())
                 .toList(); // returns unmodifiable list in Java 16+
+    }
+
+    @Override
+    public TenantResponseDto getTenantById(UUID tenantId) {
+        Tenant t = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new com.anucode.dispensary.exception.NotFoundException("Tenant not found"));
+        return TenantResponseDto.builder()
+                .id(t.getId())
+                .name(t.getName())
+                .code(t.getCode())
+                .createdAt(t.getCreatedAt())
+                .build();
     }
 
     @Override

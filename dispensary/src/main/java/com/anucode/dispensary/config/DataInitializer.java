@@ -2,6 +2,8 @@ package com.anucode.dispensary.config;
 
 import com.anucode.dispensary.entities.*;
 import com.anucode.dispensary.repos.*;
+import com.anucode.dispensary.security.Permissions;
+import com.anucode.dispensary.services.ClinicalTermSeeder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -24,6 +27,7 @@ public class DataInitializer implements CommandLineRunner {
     private final PermissionRepository permissionRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ClinicalTermSeeder clinicalTermSeeder;
 
     @Override
     @Transactional
@@ -32,9 +36,36 @@ public class DataInitializer implements CommandLineRunner {
         
         // Seed permissions
         seedPermissions();
+        boolean clinicalTermsPermissionIsNew = createPermissionIfNotExists(
+                Permissions.CLINICAL_TERMS_MANAGE, "Manage the clinical term lists (symptoms and diseases)");
+        boolean doctorDashboardPermissionIsNew = createPermissionIfNotExists(
+                Permissions.DASHBOARD_DOCTOR_VIEW, "See the doctor's own dashboard (My day)");
+        boolean ownerDashboardPermissionIsNew = createPermissionIfNotExists(
+                Permissions.DASHBOARD_OWNER_VIEW, "See the whole-clinic dashboard (Clinic)");
+        boolean visitBookPermissionIsNew = createPermissionIfNotExists(
+                Permissions.VISIT_BOOK, "Book a patient (creates the visit and its queue entry together)");
         
         // Seed system roles
         seedSystemRoles();
+
+        // Existing roles are never re-synced, so a new permission is granted once, when it is first created.
+        // A later removal by an administrator is therefore respected.
+        if (clinicalTermsPermissionIsNew) {
+            grantToSystemRoles(Permissions.CLINICAL_TERMS_MANAGE, "DOCTOR", "ADMIN");
+        }
+        if (doctorDashboardPermissionIsNew) {
+            grantToSystemRoles(Permissions.DASHBOARD_DOCTOR_VIEW, "DOCTOR");
+        }
+        if (ownerDashboardPermissionIsNew) {
+            grantToSystemRoles(Permissions.DASHBOARD_OWNER_VIEW, "OWNER");
+        }
+        if (visitBookPermissionIsNew) {
+            grantToSystemRoles(Permissions.VISIT_BOOK, "DOCTOR", "NURSE", "RECEPTIONIST");
+        }
+
+        // Admin manages users and roles only: no patient data, so no booking either (bug 9).
+        // System roles cannot be edited in the app, so this is safe to run on every startup.
+        revokeFromSystemRole("ADMIN", Permissions.PATIENT_VIEW, Permissions.VISIT_BOOK);
         
         // Migrate existing users from old role column to new user_role table
         migrateExistingUsers();
@@ -48,7 +79,11 @@ public class DataInitializer implements CommandLineRunner {
         createUser(tenant, "pharmacist", "Bob Johnson", "PHARMACIST", "password123");
         createUser(tenant, "admin", "Admin User", "ADMIN", "password123");
         createUser(tenant, "receptionist", "Alice Brown", "RECEPTIONIST", "password123");
+        createUser(tenant, "owner", "Clinic Owner", "OWNER", "password123");
         
+        // Every clinic receives the starter clinical-term lists once.
+        tenantRepository.findAll().forEach(clinicalTermSeeder::seedIfNeeded);
+
         log.info("Test data initialization complete");
     }
 
@@ -82,8 +117,8 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
-        // Map role name to DisplayPosition
-        DisplayPosition displayPosition = DisplayPosition.valueOf(roleName);
+        // Map role name to DisplayPosition (roles such as OWNER have none, so it stays empty)
+        DisplayPosition displayPosition = displayPositionOf(roleName);
 
         String passwordHash = passwordEncoder.encode(password);
         User.UserBuilder userBuilder = User.builder()
@@ -154,7 +189,6 @@ public class DataInitializer implements CommandLineRunner {
     private void seedSystemRoles() {
         // Create system roles with their default permissions (Source of Truth from authorizationStory.md)
         Role adminRole = createSystemRoleIfNotExists("ADMIN", Set.of(
-            "PATIENT_VIEW",
             "USER_VIEW", "USER_MANAGE",
             "ROLE_MANAGE"
         ));
@@ -192,10 +226,50 @@ public class DataInitializer implements CommandLineRunner {
             "USER_VIEW"
         ));
 
+        // The clinic owner sees the whole-clinic dashboard. A doctor who owns the clinic holds DOCTOR and OWNER.
+        createSystemRoleIfNotExists("OWNER", Set.of(Permissions.DASHBOARD_OWNER_VIEW));
+
         log.info("System roles seeded successfully");
     }
 
-    private void createPermissionIfNotExists(String code, String description) {
+    private static DisplayPosition displayPositionOf(String roleName) {
+        for (DisplayPosition position : DisplayPosition.values()) {
+            if (position.name().equals(roleName)) {
+                return position;
+            }
+        }
+        return null;
+    }
+
+    private void revokeFromSystemRole(String roleName, String... permissionCodes) {
+        roleRepository.findByNameAndTenantIsNull(roleName).ifPresent(role -> {
+            Set<String> codes = Set.of(permissionCodes);
+            Set<Permission> permissions = new HashSet<>(role.getPermissions());
+            if (permissions.removeIf(p -> codes.contains(p.getCode()))) {
+                role.setPermissions(permissions);
+                roleRepository.save(role);
+                log.info("Removed {} from system role {}", codes, roleName);
+            }
+        });
+    }
+
+    private void grantToSystemRoles(String permissionCode, String... roleNames) {
+        permissionRepository.findByCode(permissionCode).ifPresent(permission -> {
+            for (String roleName : roleNames) {
+                roleRepository.findByNameAndTenantIsNull(roleName).ifPresent(role -> {
+                    Set<Permission> permissions = new HashSet<>(role.getPermissions());
+                    if (permissions.add(permission)) {
+                        role.setPermissions(permissions);
+                        roleRepository.save(role);
+                        log.info("Granted {} to system role {}", permissionCode, roleName);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Creates the permission when missing; returns true if it was created now. */
+    private boolean createPermissionIfNotExists(String code, String description) {
         if (permissionRepository.findByCode(code).isEmpty()) {
             Permission permission = Permission.builder()
                     .code(code)
@@ -203,7 +277,9 @@ public class DataInitializer implements CommandLineRunner {
                     .build();
             permissionRepository.save(permission);
             log.info("Created permission: {}", code);
+            return true;
         }
+        return false;
     }
 
     private Role createSystemRoleIfNotExists(String name, Set<String> permissionCodes) {
@@ -241,18 +317,16 @@ public class DataInitializer implements CommandLineRunner {
         if (!usersWithoutDisplayPosition.isEmpty()) {
             log.info("Setting default displayPosition for {} existing users", usersWithoutDisplayPosition.size());
             for (User user : usersWithoutDisplayPosition) {
-                if (!user.getRoles().isEmpty()) {
-                    // Set displayPosition based on the first role
-                    String firstRoleName = user.getRoles().iterator().next().getName();
-                    try {
-                        DisplayPosition displayPosition = DisplayPosition.valueOf(firstRoleName);
-                        user.setDisplayPosition(displayPosition);
-                        userRepository.save(user);
-                        log.info("Set displayPosition to {} for user {}", displayPosition, user.getUsername());
-                    } catch (IllegalArgumentException e) {
-                        log.warn("Could not map role {} to DisplayPosition for user {}", firstRoleName, user.getUsername());
-                    }
-                }
+                // Use the first role that has a matching position; roles such as OWNER have none
+                user.getRoles().stream()
+                        .map(role -> displayPositionOf(role.getName()))
+                        .filter(java.util.Objects::nonNull)
+                        .findFirst()
+                        .ifPresent(displayPosition -> {
+                            user.setDisplayPosition(displayPosition);
+                            userRepository.save(user);
+                            log.info("Set displayPosition to {} for user {}", displayPosition, user.getUsername());
+                        });
             }
         }
     }

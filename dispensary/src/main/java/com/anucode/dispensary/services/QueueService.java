@@ -1,6 +1,5 @@
 package com.anucode.dispensary.services;
 
-import com.anucode.dispensary.dtos.QueueCreateDto;
 import com.anucode.dispensary.dtos.QueueResponseDto;
 
 import java.time.LocalDate;
@@ -9,10 +8,9 @@ import java.util.UUID;
 
 public interface QueueService {
 
-    QueueResponseDto createQueueEntry(UUID tenantId, UUID currentUserId, QueueCreateDto dto);
-
     QueueResponseDto checkIn(UUID tenantId, UUID currentUserId, UUID queueId);
 
+    /** Starts the consultation and gets or creates the visit's prescription and bill; safe to repeat. */
     QueueResponseDto startConsultation(UUID tenantId, UUID currentUserId, UUID queueId);
 
     QueueResponseDto serve(UUID tenantId, UUID currentUserId, UUID queueId);
